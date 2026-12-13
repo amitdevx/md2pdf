@@ -145,3 +145,28 @@ jobs:
         with:
           name: md2pdf-dist-${{ matrix.os }}
           path: dist/
+
+  release-tag:
+    name: Tag verified dev release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[release-tag]')
+    needs: [quality, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create and push version tag
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          if git ls-remote --exit-code origin "refs/tags/${TAG}" > /dev/null; then
+            echo "Tag ${TAG} already exists. Check its commit before retrying."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "md2pdf ${TAG}"
+          git push origin "$TAG"

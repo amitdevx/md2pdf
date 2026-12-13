@@ -74,22 +74,27 @@ These cannot be automated without a live browser but take under 5 minutes:
 
 ---
 
-## Phase 6 - Publish
+## Phase 6 - Tag and Publish
 
 ```bash
 # Final check
 npm run build
 bash scripts/pre-publish.sh
 
-# Publish
-npm publish --access public
+# Commit on dev with a Conventional Commit message containing [release-tag]
+# Create the local version tag before pushing dev
+git tag -a v$(node -e "console.log(require('./package.json').version)") -m "md2pdf release"
+git push origin dev
 
-# Tag the release
-git tag v$(node -e "console.log(require('./package.json').version)")
-git push origin --tags
+# CI runs the Linux, Windows, and macOS matrix, then pushes the same version tag
+# from the verified dev commit. Verify the remote tag points to that commit.
+git fetch origin --tags
+git rev-parse origin/dev
+git rev-parse v$(node -e "console.log(require('./package.json').version)")^{}
 
-# Create GitHub Release from the tag
-# Paste the CHANGELOG entry into the release notes
+# Open the dev-to-main pull request. Keep the issue-ID audit file on dev only.
+# After approval, publish the GitHub Release using the external release notes.
+# Publishing the GitHub Release triggers npm and GitHub Packages publication.
 ```
 
 ---

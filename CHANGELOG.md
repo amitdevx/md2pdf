@@ -13,6 +13,7 @@
 - Rebuilt watched PDFs after ordinary saves, atomic replacement, deletion and recreation, embedded-note edits, and new recursive inputs.
 - Improved long-token table wrapping, short table-header width, and academic code-block alignment.
 - Included the user documentation linked by the README in the npm package.
+- Updated locked development dependencies to versions that pass the repository security audit.
 - Kept render plugin hooks active when Mermaid is disabled and clarified which plugin types the conversion pipeline supports.
 - Reduced generated KaTeX declaration output by giving its CSS constant a string type.
 
