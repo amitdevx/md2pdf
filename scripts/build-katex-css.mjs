@@ -33,6 +33,6 @@ cssContent = cssContent.replace(urlRegex, (match, fontPath) => {
 // Let's strip the woff and ttf fallbacks to save space and prevent network requests.
 cssContent = cssContent.replace(/,\s*url\((?:'|")?fonts\/[^'")]+\.(?:woff|ttf)(?:'|")?\)\s*format\((?:'|")?(?:woff|truetype)(?:'|")?\)/g, '');
 
-const outputContent = `export const katexCss = \`${cssContent.replace(/`/g, '\\`')}\`;\n`;
+const outputContent = `export const katexCss: string = \`${cssContent.replace(/`/g, '\\`')}\`;\n`;
 fs.writeFileSync(path.resolve('src/assets/katex.ts'), outputContent);
 console.log('Successfully generated src/assets/katex.ts');

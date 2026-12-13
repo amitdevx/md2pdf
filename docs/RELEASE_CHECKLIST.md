@@ -8,7 +8,7 @@ Every item must be checked before `npm publish`.
 ## Phase 1 - Before You Write Code
 
 - [ ] **Open an Issue** titled `v0.X.Y - <what changes>` and list what will change
-- [ ] **Identify which bugs from the audit history are being fixed** (see `AUDIT_HISTORY.md`)
+- [ ] **Identify the bugs being fixed** and record their issue IDs in the release plan
 - [ ] **Check if you are adding a new error path** → if yes, it needs exit code + JSON test
 - [ ] **Check if you are touching `convert.ts` cache logic** → if yes, run Gate 7 manually
 - [ ] **Check if you are adding new files to `dist/` or `assets/`** → if yes, update `package.json` files array

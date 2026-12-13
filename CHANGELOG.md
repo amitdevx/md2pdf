@@ -1,3 +1,24 @@
+## [1.0.1] - 2026-12-13
+
+### Fixed
+- Kept split PDFs outside temporary directories and prevented batch merge from overwriting an existing destination without `--force`.
+- Rebuilt PDF outlines with valid page destinations, including nested headings in merged documents, and corrected page counts after cover insertion.
+- Applied the documented watermark scope to cover and body pages. Unsupported watermark characters now return a clear invalid-argument error.
+- Preserved configuration options for landscape output, page numbers, password protection, offline mode, Mermaid variables, and disabled feature profiles. Explicit CLI themes now take precedence over frontmatter defaults.
+- Restored highlighted text, untitled callout bodies, consistent wiki-link targets, precise block-reference embeds, and captions for sized and consecutive images.
+- Corrected Mermaid diagram result assignment, per-diagram theme metadata, valid `auth-error` labels, sequence labels containing empty parentheses, and edge-label readability in printed PDFs.
+- Invalidated cached output when nested embeds, local images, or covers change. Cached results now report actual page counts, and fully cached batches avoid browser startup.
+- Recovered browser acquisition after failed launches or disconnections and improved daemon deadlines, interrupted-response handling, path resolution, token storage, and public error-code filtering.
+- Classified missing, inaccessible, incompatible, and sandbox-blocked browser launches with distinct errors.
+- Rebuilt watched PDFs after ordinary saves, atomic replacement, deletion and recreation, embedded-note edits, and new recursive inputs.
+- Improved long-token table wrapping, short table-header width, and academic code-block alignment.
+- Included the user documentation linked by the README in the npm package.
+- Kept render plugin hooks active when Mermaid is disabled and clarified which plugin types the conversion pipeline supports.
+- Reduced generated KaTeX declaration output by giving its CSS constant a string type.
+
+### Verification
+- The Linux candidate passed build, typecheck, lint, the full test suite, packed CLI and API smoke tests, and representative PDF inspection for seven themes and custom CSS. Cross-platform CI and performance benchmarks remain release gates.
+
 ## [1.0.0] - 2026-11-19
 
 ### Breaking Changes

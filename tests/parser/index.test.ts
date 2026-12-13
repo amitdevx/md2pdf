@@ -87,4 +87,15 @@ describe('Obsidian Embeds Resolver', () => {
     
     expect(resolved).toContain('This note is embedded.');
   });
+
+  it('transcludes only the referenced block', async () => {
+    const fixtureDir = path.resolve(process.cwd(), 'tests/fixtures');
+    const resolved = await resolveObsidianEmbeds('![[vault/embedded-note.md#^block-id]]', fixtureDir, undefined, path.join(fixtureDir, 'test.md'));
+
+    expect(resolved).toContain('Here is a block.');
+    expect(resolved).not.toContain('This note is embedded.');
+    expect(resolved).not.toContain('Inner Section');
+    expect(resolved).not.toContain('And another block.');
+    expect(resolved).not.toContain('^block-id');
+  });
 });

@@ -1,6 +1,6 @@
 {
   "name": "@amitdevx/md2pdf",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A Markdown-to-PDF CLI and Node.js library with support for Mermaid diagrams, KaTeX math, syntax highlighting, themes, and selected Obsidian features.",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,6 +20,21 @@
     "!themes/**/*.ts",
     "assets",
     "!assets/fonts",
+    "docs/api.md",
+    "docs/architecture.md",
+    "docs/cli-reference.md",
+    "docs/configuration.md",
+    "docs/contributing.md",
+    "docs/errors.md",
+    "docs/getting-started.md",
+    "docs/math.md",
+    "docs/mermaid.md",
+    "docs/obsidian.md",
+    "docs/PLUGIN_AUTHORING.md",
+    "docs/plugins.md",
+    "docs/security.md",
+    "docs/themes.md",
+    "docs/watermark-scope.md",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -50,10 +65,7 @@
     "prepare": "husky install || true",
     "prepublishOnly": "npm run clean && npm run build"
   },
-  "author": {
-    "name": "Amit Divekar",
-    "url": "https://amitdevx.tech"
-  },
+  "author": "Amit Divekar (https://amitdevx.tech)",
   "funding": {
     "type": "github",
     "url": "https://github.com/sponsors/amitdevx"
@@ -171,5 +183,10 @@
   "allowScripts": {
     "esbuild@0.27.7": true,
     "esbuild@0.21.5": true
+  },
+  "directories": {
+    "doc": "docs",
+    "example": "examples",
+    "test": "tests"
   }
 }

@@ -130,6 +130,10 @@ table th, table td {
   overflow-wrap: anywhere;
 }
 
+table th {
+  min-width: 4ch;
+}
+
 table code {
   word-break: break-all;
   overflow-wrap: anywhere;

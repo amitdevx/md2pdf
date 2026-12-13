@@ -84,6 +84,20 @@ export async function handleBatch(
   }
 
   try {
+    if (cliFlags.merge && !cliFlags.force) {
+      const output = options.output || 'merged.pdf';
+      const destination = output.endsWith('/') || (fs.existsSync(output) && fs.statSync(output).isDirectory())
+        ? path.join(output, 'merged.pdf') : output;
+      if (fs.existsSync(destination)) {
+        spinner.stop();
+        if (options.jsonErrors) {
+          jsonOut({ success: true, skipped: 1, output: destination, reason: 'Output already exists (use --force to overwrite).' });
+        } else if (!options.quiet) {
+          console.log(`Skipped: Output file '${destination}' already exists (use --force to overwrite).`);
+        }
+        return;
+      }
+    }
     // 1. Initialize stable records
     const records: BatchRecord[] = inputs.map((input, originalIndex) => ({
       originalIndex,
@@ -137,7 +151,8 @@ export async function handleBatch(
       } else {
         output = rec.input.replace(/\.md$/i, '.pdf');
       }
-      rec.output = path.resolve(output as string);
+      const splitOutputs = cliFlags.__splitOutputs as Record<string, string> | undefined;
+      rec.output = path.resolve(splitOutputs?.[rec.input] || output as string);
 
       try {
         fs.mkdirSync(path.dirname(rec.output), { recursive: true });
@@ -204,7 +219,26 @@ export async function handleBatch(
       }
     }
 
-    const queue = records.filter(r => !r.isError && !r.isSkipped);
+    // Resolve cache hits before deciding whether a browser is needed.
+    for (const rec of records) {
+      if (rec.isError || rec.isSkipped || !rec.__preparsed?.content) continue;
+      const batchFlags = { ...cliFlags };
+      if (cliFlags.merge && options.password) delete batchFlags.password;
+      const convertOptions = mergeConfig(resolvedConfig, options.profile, { ...batchFlags, input: rec.input, output: rec.output });
+      convertOptions.__preparsed = rec.__preparsed;
+      if (convertOptions.cache === false) continue;
+      try {
+        const fileHash = computeHash(rec.__preparsed.content, convertOptions);
+        if (checkCache(rec.input, fileHash, rec.output)) {
+          const { readPdfPageCount } = await import('../../pdf/page-count.js');
+          rec.pageCounts = await readPdfPageCount(rec.output);
+          rec.fromCache = true;
+          successfulCount++;
+        }
+      } catch { /* A corrupt cache entry is rendered again. */ }
+    }
+
+    const queue = records.filter(r => !r.isError && !r.isSkipped && !r.fromCache);
     
     // 5. Browser Startup Phase
     let daemonAlive = false;
@@ -269,6 +303,8 @@ export async function handleBatch(
           try {
             const fileHash = computeHash(rec.__preparsed.content, convertOptions);
             if (checkCache(rec.input, fileHash, rec.output)) {
+              const { readPdfPageCount } = await import('../../pdf/page-count.js');
+              rec.pageCounts = await readPdfPageCount(rec.output);
               rec.fromCache = true;
               if (!options.jsonErrors && !options.quiet) {
                 spinner.stop();

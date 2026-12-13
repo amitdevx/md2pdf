@@ -60,39 +60,43 @@ export function computeHash(content: string, options: unknown): string {
     } catch { /* ignore */ }
   }
 
-  // ponytail: invalidate cache when local images or embedded notes change
+  // Hash the actual local dependency graph, including nested note embeds and covers.
   const inputDir = typeof opts.input === 'string' && opts.input !== '-' ? path.dirname(path.resolve(opts.input)) : process.cwd();
-
-  const imageRegex = /!\[([^\]]*)\]\((?!https?:\/\/|data:|file:)([^)\s]+)[^)]*\)/g;
-  let imgMatch;
-  while ((imgMatch = imageRegex.exec(content)) !== null) {
+  const vaultRoot = typeof opts.obsidian === 'object' && opts.obsidian !== null
+    && typeof (opts.obsidian as { vaultRoot?: unknown }).vaultRoot === 'string'
+    ? path.resolve((opts.obsidian as { vaultRoot: string }).vaultRoot) : inputDir;
+  const seen = new Set<string>();
+  const hashFile = (candidate: string, recurse: boolean): void => {
+    const resolved = path.resolve(candidate);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    hash.update(resolved);
     try {
-      let rawImgPath = imgMatch[2];
-      try { rawImgPath = decodeURIComponent(rawImgPath); } catch { /* ignore */ }
-      const imgPath = path.resolve(inputDir, rawImgPath);
-      if (fs.existsSync(imgPath)) {
-        const stat = fs.statSync(imgPath);
-        hash.update(`${imgPath}:${stat.size}:${stat.mtimeMs}`);
-      }
-    } catch { /* ignore */ }
-  }
-
-  const embedRegex = /!\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
-  let embedMatch;
-  const vaultRoot = (typeof opts.obsidian === 'object' && opts.obsidian !== null && 'vaultRoot' in opts.obsidian && typeof (opts.obsidian as { vaultRoot?: unknown }).vaultRoot === 'string') 
-    ? (opts.obsidian as { vaultRoot: string }).vaultRoot 
-    : inputDir;
-  while ((embedMatch = embedRegex.exec(content)) !== null) {
-    try {
-      let noteName = embedMatch[1].trim();
-      if (!noteName.endsWith('.md')) noteName += '.md';
-      const notePath = path.resolve(vaultRoot, noteName);
-      if (fs.existsSync(notePath)) {
-        const stat = fs.statSync(notePath);
-        hash.update(`${notePath}:${stat.size}:${stat.mtimeMs}`);
-      }
-    } catch { /* ignore */ }
-  }
+      const data = fs.readFileSync(resolved);
+      hash.update(data);
+      if (recurse) scan(data.toString('utf8'), path.dirname(resolved));
+    } catch {
+      hash.update('missing');
+    }
+  };
+  const scan = (text: string, baseDir: string): void => {
+    const imageRegex = /!\[[^\]]*\]\((?!https?:\/\/|data:|file:)([^)\s]+)[^)]*\)/g;
+    for (const match of text.matchAll(imageRegex)) {
+      let target = match[1];
+      try { target = decodeURIComponent(target); } catch { /* preserve raw path */ }
+      hashFile(path.resolve(baseDir, target), false);
+    }
+    const embedRegex = /!\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
+    for (const match of text.matchAll(embedRegex)) {
+      const name = match[1].trim();
+      const note = name.endsWith('.md') ? name : `${name}.md`;
+      const candidate = path.resolve(baseDir, note);
+      const target = fs.existsSync(candidate) ? candidate : path.resolve(vaultRoot, note);
+      hashFile(target, target.endsWith('.md'));
+    }
+  };
+  scan(content, inputDir);
+  if (typeof opts.coverPage === 'string') hashFile(path.resolve(opts.coverPage), false);
 
   return hash.digest('hex');
 }

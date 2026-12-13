@@ -156,8 +156,10 @@ export async function handleSingle(
       if (rawContent) {
         const fileHash = computeHash(rawContent, convertOptions);
         if (checkCache(input, fileHash, output)) {
+          const { readPdfPageCount } = await import('../../pdf/page-count.js');
+          const pages = await readPdfPageCount(output);
           if (options.jsonErrors) {
-            jsonOut({ success: true, results: [{ input, output, status: 'success', pages: 0, timeMs: 0, warnings: [] }] });
+            jsonOut({ success: true, results: [{ input, output, status: 'success', pages, timeMs: 0, warnings: [] }] });
           } else if (!options.quiet) {
             console.log(pc.green(`✔ ${path.basename(output)} (cached)`));
           }

@@ -193,7 +193,7 @@ export async function parseMarkdown(
     
     const customSchema = {
       ...defaultSchema,
-      tagNames: [...(defaultSchema.tagNames || []), 'span', 'caption', 'figure', 'figcaption'],
+      tagNames: [...(defaultSchema.tagNames || []), 'span', 'mark', 'caption', 'figure', 'figcaption'],
       protocols: {
         ...(defaultSchema.protocols || {}),
         src: ['http', 'https', 'data', 'file', ''],
@@ -201,6 +201,7 @@ export async function parseMarkdown(
       attributes: {
         ...cleanAttributes,
         '*': [...(cleanAttributes['*'] || []), 'className', 'style', 'id'],
+        'code': [...(cleanAttributes.code || []), 'dataMermaidMeta'],
         'a': [...(cleanAttributes.a || []), 'dataTarget', 'dataUnresolved'],
         'div': [...(cleanAttributes.div || []), 'dataType'],
       }
@@ -209,6 +210,14 @@ export async function parseMarkdown(
     proc = proc
       .use(remarkGfm)
       .use(remarkRehype, { allowDangerousHtml: true })
+      .use(() => async (tree: import('hast').Root) => {
+        const { visit } = await import('unist-util-visit');
+        visit(tree, 'element', node => {
+          if (node.tagName === 'code' && typeof node.data?.meta === 'string') {
+            node.properties.dataMermaidMeta = node.data.meta;
+          }
+        });
+      })
       .use(rehypeRaw)
       .use(rehypePageBreaks, options?.pageBreaks)
       .use(rehypeSanitize, customSchema)

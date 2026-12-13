@@ -61,6 +61,7 @@ table tr:nth-child(even) {
 pre {
   border: 1px solid #eee;
   border-left: 3px solid #ccc;
+  text-align: left;
 }
 code {
   border: none;

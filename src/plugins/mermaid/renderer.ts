@@ -123,7 +123,8 @@ export async function renderMermaidBlocks(
 
     for (let i = 0; i < evaluatedResults.length; i++) {
       const res = evaluatedResults[i];
-      const block = payloads[i];
+      const block = payloads.find(payload => payload.id === res.id);
+      if (!block) throw new Error(`Unknown Mermaid result ID: ${res.id}`);
       const lineInfo = block.line ? ` at line ${block.line}` : '';
       const snippet = block.source.split('\n').slice(0, 5).map(l => `    ${l}`).join('\n');
 
@@ -144,7 +145,9 @@ export async function renderMermaidBlocks(
       let processedSvg = res.svg || '';
       
       if (processedSvg) {
-        if (processedSvg.includes('-error') || processedSvg.includes('class="error-icon"')) {
+        // Keep edge lines from showing through text in printed PDFs.
+        processedSvg = processedSvg.replace(/(<svg\b[^>]*>)/, '$1<style>.edgeLabel rect{opacity:1!important;}</style>');
+        if (/class=["'][^"']*\berror-icon\b[^"']*["']/.test(processedSvg)) {
           const errText = `Mermaid Syntax Error${lineInfo}: Check diagram syntax.\n\n  Diagram snippet:\n${snippet}`;
           if (permissive) {
             warnings.push(`Warning: ${errText}`);

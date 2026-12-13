@@ -22,11 +22,7 @@ export async function processBeforeRender(
     permissiveMermaid?: boolean;
   }
 ): Promise<string> {
-  if (options?.mermaidEnabled === false) {
-    return html;
-  }
-
-  if (mermaidBlocks && mermaidBlocks.length > 0) {
+  if (options?.mermaidEnabled !== false && mermaidBlocks && mermaidBlocks.length > 0) {
     const renderedSvgs = await renderMermaidBlocks(
       browser, 
       mermaidBlocks, 

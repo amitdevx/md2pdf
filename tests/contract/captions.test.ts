@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { parseMarkdown } from '../../src/parser/index.js';
 import { mergeConfig } from '../../src/config/merge.js';
 import { configSchema } from '../../src/config/validate.js';
+import { resolveObsidianEmbeds } from '../../src/plugins/obsidian/embeds.js';
+import path from 'node:path';
 
 const baseOptions = {
   toc: false,
@@ -12,6 +14,31 @@ const baseOptions = {
 };
 
 describe('Auto Captions (figure and table wrapping)', () => {
+  it('captions a sized HTML image and consecutive standalone images', async () => {
+    const md = '<img src="sized.png" alt="Sized" width="300" height="200">\n\n![First](first.png)\n![Second](second.png)\n';
+    const parsed = await parseMarkdown(md, {
+      ...baseOptions,
+      captions: { enable: true, figures: true, tables: false }
+    });
+    expect((parsed.html.match(/class="figure figure-fig"/g) || [])).toHaveLength(3);
+    expect(parsed.html).toContain('alt="Sized"');
+    expect(parsed.html).toContain('width="300"');
+    expect(parsed.html).toContain('height="200"');
+    for (const label of ['Sized', 'First', 'Second']) expect(parsed.html).toContain(`: ${label}</figcaption>`);
+  });
+
+  it('captions a sized Obsidian image embed', async () => {
+    const fixtureDir = path.resolve(process.cwd(), 'tests/fixtures');
+    const markdown = await resolveObsidianEmbeds('![[vault/assets/sample.svg|300x200]]', fixtureDir, undefined, path.join(fixtureDir, 'test.md'));
+    const parsed = await parseMarkdown(markdown, {
+      ...baseOptions,
+      captions: { enable: true, figures: true, tables: false }
+    });
+    expect(parsed.html).toContain('class="figure figure-fig"');
+    expect(parsed.html).toContain('width="300"');
+    expect(parsed.html).toContain('height="200"');
+    expect(parsed.html).toContain(': vault/assets/sample.svg</figcaption>');
+  });
   it('wraps standalone image in figure with figcaption and preserves alt text', async () => {
     const md = `# Title\n\n![System Architecture](arch.png)\n`;
     const parsed = await parseMarkdown(md, {

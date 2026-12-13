@@ -77,6 +77,7 @@ export async function prependCoverPage(
     try {
       const subConfig: Partial<ConvertOptions> = { ...(config as Partial<ConvertOptions>) };
       delete subConfig.coverPage; // Prevent infinite recursion
+      delete subConfig.watermark; // Apply once to the assembled document
       delete subConfig.password; // Prevent encrypting the temp cover page
       delete subConfig.__preparsed; // Prevent recursive rendering of the main document content!
 

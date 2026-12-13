@@ -40,12 +40,13 @@ export const rehypeMermaidDetector: Plugin<[MermaidDetectorOptions], Root> = (op
           // 1. Fix escaped quotes in graphs (e.g. \" -> #quot;)
           source = source.replace(/\\"/g, '#quot;');
           // 2. Fix empty parentheses which crash mindmaps (e.g. this() -> this&#40;&#41;)
-          source = source.replace(/\(\)/g, '&#40;&#41;');
+          if (/^mindmap\b/.test(source)) source = source.replace(/\(\)/g, '&#40;&#41;');
 
           // Extract meta theme if available e.g., {theme=dark}
           let theme: string | undefined;
-          if (codeNode.data && typeof codeNode.data.meta === 'string') {
-            const match = codeNode.data.meta.match(/{theme=([^}]+)}/);
+          const meta = codeNode.data?.meta || codeNode.properties.dataMermaidMeta;
+          if (typeof meta === 'string') {
+            const match = meta.match(/{theme=([^}]+)}/);
             if (match && match[1]) {
               theme = match[1];
             }

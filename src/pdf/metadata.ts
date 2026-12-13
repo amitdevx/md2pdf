@@ -49,6 +49,10 @@ export async function injectMetadata(
   if (watermarkText) {
     const { StandardFonts, rgb, degrees } = await import('pdf-lib');
     const helveticaFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    try { helveticaFont.widthOfTextAtSize(watermarkText, 1); } catch {
+      const { Md2PdfError, Md2PdfErrorCode } = await import('../errors/index.js');
+      throw new Md2PdfError(Md2PdfErrorCode.ERR_INVALID_ARGUMENT, 'Unsupported Watermark Text', 'Watermark text contains characters unsupported by Helvetica Bold. Use Latin text or supported symbols such as ©.');
+    }
     const pages = pdfDoc.getPages();
     for (const page of pages) {
       const { width, height } = page.getSize();
