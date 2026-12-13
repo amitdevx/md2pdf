@@ -162,11 +162,24 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           TAG="v${VERSION}"
-          if git ls-remote --exit-code origin "refs/tags/${TAG}" > /dev/null; then
-            echo "Tag ${TAG} already exists. Check its commit before retrying."
-            exit 1
+          REMOTE_HEAD=$(git ls-remote origin refs/heads/dev | cut -f1)
+          if [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
+            echo "This dev run was superseded by ${REMOTE_HEAD}; skipping tag."
+            exit 0
+          fi
+          EXISTING_REF=$(git ls-remote origin "refs/tags/${TAG}" | cut -f1)
+          if [ -n "$EXISTING_REF" ]; then
+            git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}"
+            if [ "$(git rev-parse "${TAG}^{}")" = "$GITHUB_SHA" ]; then
+              echo "Tag ${TAG} already points to this commit."
+              exit 0
+            fi
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "md2pdf ${TAG}"
-          git push origin "$TAG"
+          git tag -f -a "$TAG" -m "md2pdf ${TAG}"
+          if [ -n "$EXISTING_REF" ]; then
+            git push --force-with-lease="refs/tags/${TAG}:${EXISTING_REF}" origin "$TAG"
+          else
+            git push origin "$TAG"
+          fi
