@@ -18,7 +18,7 @@ describe('local image file boundary', () => {
       fs.writeFileSync(path.join(sibling, 'secret.svg'), secretSvg);
       fs.writeFileSync(path.join(root, 'traversal.svg'), secretSvg);
       fs.symlinkSync(path.join(sibling, 'secret.svg'), path.join(allowed, 'link.svg'));
-      expect(fs.realpathSync(path.join(allowed, 'link.svg'))).toBe(path.join(sibling, 'secret.svg'));
+      expect(fs.realpathSync(path.join(allowed, 'link.svg'))).toBe(fs.realpathSync(path.join(sibling, 'secret.svg')));
 
       const input = path.join(allowed, 'input.md');
       fs.writeFileSync(input, [

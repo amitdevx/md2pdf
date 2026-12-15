@@ -1,17 +1,26 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { runCli } from '../contract/helpers.js';
 import { inspectPdf, extractPdfText, verifyEncryptedPdf, hasPdftotext } from '../helpers/pdf.js';
 
 // ponytail: End-to-end PDF output regression tests for documented features and prior regressions
 
 describe('PDF Output Regression Suite', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'md2pdf-reg-'));
+  const tmpDir = process.env.MD2PDF_TEST_ARTIFACTS
+    ? path.resolve(process.env.MD2PDF_TEST_ARTIFACTS)
+    : fs.mkdtempSync(path.join(os.tmpdir(), 'md2pdf-reg-'));
+  fs.mkdirSync(tmpDir, { recursive: true });
   const fixturesDir = path.resolve(__dirname, '../fixtures/pdf-output');
 
+  beforeAll(() => {
+    expect(hasPdftotext(), 'Install Poppler: PDF text assertions are required').toBe(true);
+  });
+
   afterAll(() => {
+    if (process.env.MD2PDF_TEST_ARTIFACTS) return;
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     } catch {
@@ -30,16 +39,19 @@ describe('PDF Output Regression Suite', () => {
     const inspection = await inspectPdf(outputPath);
     expect(inspection.pageCount).toBeGreaterThanOrEqual(1);
 
-    if (hasPdftotext()) {
-      // Verify rightmost column is not clipped off-page and status markers are preserved
-      const text = extractPdfText(outputPath, { layout: true });
-      expect(text).toContain('Final');
-      expect(text).toContain('Status');
-      expect(text).toContain('Marker');
-      expect(text).toContain('STATUS');
-      expect(text).toContain('MARKER');
-      expect(text).toContain('MERGE');
-      expect(text).toMatch(/PRES/);
+    // Raw extraction keeps each cell together; layout extraction interleaves wrapped cells.
+    const text = extractPdfText(outputPath, { raw: true }).replace(/\s+/g, '');
+    for (const marker of ['FinalStatusMarker', 'STATUS_MARKER_PRESENT', 'MERGE_MARKER_PRESENT']) {
+      expect(text.split(marker), `Complete marker appears exactly once: ${marker}`).toHaveLength(2);
+    }
+    const boxes = execFileSync('pdftotext', ['-bbox', outputPath, '-'], { encoding: 'utf8' });
+    const words = [...boxes.matchAll(/<word xMin="([\d.-]+)" yMin="([\d.-]+)" xMax="([\d.-]+)" yMax="([\d.-]+)"/g)];
+    expect(words.length).toBeGreaterThan(20);
+    for (const word of words) {
+      expect(Number(word[1])).toBeGreaterThanOrEqual(0);
+      expect(Number(word[2])).toBeGreaterThanOrEqual(0);
+      expect(Number(word[3])).toBeLessThanOrEqual(inspection.pageSize.width);
+      expect(Number(word[4])).toBeLessThanOrEqual(inspection.pageSize.height);
     }
   }, 60000);
 
@@ -54,13 +66,11 @@ describe('PDF Output Regression Suite', () => {
     const inspection = await inspectPdf(outputPath);
     expect(inspection.pageCount).toBeGreaterThanOrEqual(1);
 
-    if (hasPdftotext()) {
-      const text = extractPdfText(outputPath);
-      expect(text).toContain('bad%ZZ.png');
-      expect(text).toContain('another%FF%ZZ.png');
-      expect(text).toContain('NormalTextAfterFence');
-      expect(text).toContain('NormalTextAfterInline');
-    }
+    const text = extractPdfText(outputPath);
+    expect(text).toContain('bad%ZZ.png');
+    expect(text).toContain('another%FF%ZZ.png');
+    expect(text).toContain('NormalTextAfterFence');
+    expect(text).toContain('NormalTextAfterInline');
   }, 60000);
 
   it('correctly creates an encrypted merged PDF rejecting invalid passwords', async () => {
@@ -89,10 +99,8 @@ describe('PDF Output Regression Suite', () => {
     const inspection = await inspectPdf(outputPath);
     expect(inspection.pageCount).toBeGreaterThanOrEqual(1);
 
-    if (hasPdftotext()) {
-      const text = extractPdfText(outputPath);
-      expect(text).toContain('Example Link');
-    }
+    const text = extractPdfText(outputPath);
+    expect(text).toContain('Example Link');
   }, 60000);
 
   it('generates correct A3 paper dimensions (842pt x 1191pt)', async () => {
@@ -126,9 +134,7 @@ describe('PDF Output Regression Suite', () => {
     expect(result.status).toBe(0);
     expect(fs.existsSync(outputPath)).toBe(true);
 
-    if (hasPdftotext()) {
-      const text = extractPdfText(outputPath);
-      expect(text).toContain('Blocked image');
-    }
+    const text = extractPdfText(outputPath);
+    expect(text).toContain('Blocked image');
   }, 60000);
 });

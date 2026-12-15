@@ -91,19 +91,47 @@ jobs:
         run: brew install poppler
         shell: bash
 
+      - name: Install Poppler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install poppler --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tool = Get-ChildItem "$env:ChocolateyInstall\lib\poppler" -Filter pdftotext.exe -Recurse | Select-Object -First 1
+          if (-not $tool) { throw 'Poppler installation did not provide pdftotext.exe' }
+          $tool.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Verify PDF text tooling
+        run: pdftotext -v
+        shell: bash
+
       - name: Install Playwright Browsers (Linux)
         if: runner.os == 'Linux'
-        run: npx playwright install chromium --with-deps
+        run: node node_modules/playwright-core/cli.js install chromium --with-deps
         shell: bash
 
       - name: Install Playwright Browsers (non-Linux)
         if: runner.os != 'Linux'
-        run: npx playwright install chromium
+        run: node node_modules/playwright-core/cli.js install chromium
         shell: bash
 
       - name: Run Test Suite
         run: npm run test
+        env:
+          MD2PDF_TEST_ARTIFACTS: ${{ github.workspace }}/pdf-test-artifacts
         shell: bash
+
+      - name: Render PDF regression evidence
+        if: always()
+        run: node scripts/render-test-evidence.mjs pdf-test-artifacts
+
+      - name: Upload PDF regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-evidence-${{ matrix.os }}-node-${{ matrix.node-version }}
+          path: pdf-test-artifacts/
+          if-no-files-found: error
 
       - name: Packed Consumer Verification (Canonical)
         if: matrix.is-canonical
