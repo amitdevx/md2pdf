@@ -156,7 +156,6 @@ jobs:
           node -e "require('node:fs').writeFileSync('chunk2.md', '# Chunk 2\n')"
           node dist/cli/index.js --merge -o cli_merge.pdf chunk1.md chunk2.md --no-cache --force
           node scripts/verify-cli-pdf.mjs cli_merge.pdf 2 "Chunk 1" "Chunk 2"
-        shell: bash
 
       - name: Upload PDF regression evidence
         if: always()
