@@ -1,6 +1,10 @@
 ## [1.0.1] - 2026-12-13
 
 ### Fixed
+- Corrected printed Mermaid connector contrast and kept document palettes separate from explicit diagram/global theme overrides.
+- Applied configured output/split/merge routing, preserved JSON configuration errors, and invalidated image/Markdown-cover dependencies in the cache. Warm batch preflight now hashes the same original source as conversion.
+- Required a successful doctor health check before reporting cached browser/Mermaid health.
+- Kept bundled math adapters as build dependencies so clean consumer installs use the patched KaTeX runtime without redundant vulnerable adapter dependencies.
 - Kept split PDFs outside temporary directories and prevented batch merge from overwriting an existing destination without `--force`.
 - Rebuilt PDF outlines with valid page destinations, including nested headings in merged documents, and corrected page counts after cover insertion.
 - Applied the documented watermark scope to cover and body pages. Unsupported watermark characters now return a clear invalid-argument error.

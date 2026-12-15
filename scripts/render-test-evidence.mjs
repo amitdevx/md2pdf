@@ -12,7 +12,8 @@ function inspect(directory) {
       inspect(file);
     } else if (entry.name.endsWith('.pdf')) {
       if (fs.statSync(file).size === 0) throw new Error(`Empty PDF: ${file}`);
-      const password = entry.name === 'encrypted-merge.pdf' ? ['-upw', 'secret123'] : [];
+      const passwords = { 'encrypted-merge.pdf': 'secret123', 'config-password.pdf': 'config-secret' };
+      const password = passwords[entry.name] ? ['-upw', passwords[entry.name]] : [];
       const prefix = file.slice(0, -4);
       fs.writeFileSync(`${prefix}.info.txt`, execFileSync('pdfinfo', [...password, file]));
       execFileSync('pdftotext', [...password, '-layout', file, `${prefix}.txt`]);

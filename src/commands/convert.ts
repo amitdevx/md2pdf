@@ -26,6 +26,8 @@ import { handleBatch } from './handlers/batch.js';
 import { getMd2PdfHome } from '../core/home.js';
 import { watchFiles } from '../features/watch.js';
 import { splitMarkdownByHeading } from '../features/split.js';
+import { mergeConfig } from '../config/merge.js';
+import type { Md2PdfConfig } from '../types/config.js';
 
 export async function runConvert(inputsRaw: string[], options: CliOptions) {
   let scratchDirToCleanup: string | undefined;
@@ -130,17 +132,32 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
     process.exit(EXIT.USAGE_ERROR);
   }
 
-  let resolvedConfig = {};
+  let resolvedConfig: Md2PdfConfig = {};
   try {
     const result = await loadConfig(process.cwd(), options.config);
     resolvedConfig = result.config;
   } catch (err: unknown) {
     const cfgErr = err as { title?: string; reason?: string; message?: string };
+    if (options.jsonErrors) {
+      emitJsonErrorAndExit('ERR_CONFIG_ERROR', cfgErr.title || 'Config Error', cfgErr.reason || cfgErr.message || 'Invalid configuration');
+    }
     console.error(pc.red(`\n✖ ${cfgErr.title || 'Config Error'}`));
     console.error(cfgErr.reason || cfgErr.message);
     process.exit(EXIT.USAGE_ERROR);
   }
 
+  const effective = mergeConfig(resolvedConfig, options.profile, options);
+  const profile = options.profile ? resolvedConfig.profiles?.[options.profile] : undefined;
+  options = {
+    ...options,
+    watch: options.watch ?? effective.watch,
+    splitByHeading: options.splitByHeading ?? effective.splitByHeading,
+    merge: options.merge ?? effective.merge,
+    password: options.password ?? effective.password,
+    vaultRoot: options.vaultRoot ?? effective.obsidian?.vaultRoot,
+    output: options.output ?? (resolvedConfig.output || profile?.output ? effective.output
+      : typeof effective.merge === 'string' ? effective.merge : undefined),
+  };
   const cliFlags: Record<string, unknown> = { ...options };
   if (cliFlags.title) {
     cliFlags.addTitle = true;

@@ -35,6 +35,22 @@ export function extractPdfText(pdfPath: string, options?: { layout?: boolean; ra
   });
 }
 
+export function pdfWords(pdfPath: string): Array<{ text: string; xMin: number; yMin: number; xMax: number; yMax: number }> {
+  const xml = execFileSync('pdftotext', ['-bbox', pdfPath, '-'], { encoding: 'utf8' });
+  return [...xml.matchAll(/<word xMin="([\d.-]+)" yMin="([\d.-]+)" xMax="([\d.-]+)" yMax="([\d.-]+)">([^<]*)<\/word>/g)]
+    .map(m => ({ xMin: Number(m[1]), yMin: Number(m[2]), xMax: Number(m[3]), yMax: Number(m[4]), text: m[5] }));
+}
+
+export function pdfRegionPixels(pdfPath: string, x: number, y: number, width: number, height: number): Buffer {
+  const image = execFileSync('pdftoppm', ['-r', '72', '-singlefile', '-gray',
+    '-x', String(Math.floor(x)), '-y', String(Math.floor(y)), '-W', String(width), '-H', String(height), pdfPath]);
+  const header = image.subarray(0, 100).toString('ascii').match(/^P5\s+(\d+)\s+(\d+)\s+255\s/);
+  if (!header || Number(header[1]) !== width || Number(header[2]) !== height) {
+    throw new Error('Unexpected Poppler grayscale raster dimensions');
+  }
+  return image.subarray(header[0].length);
+}
+
 export async function verifyEncryptedPdf(
   pdfPath: string,
   correctPassword: string,

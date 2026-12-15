@@ -20,6 +20,7 @@ export interface CliOptions {
   hrPageBreak?: boolean;
   h1NewPage?: boolean;
   watch?: boolean;
+  splitByHeading?: 1 | 2;
   merge?: string;
   recursive?: boolean;
   theme?: string;

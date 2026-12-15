@@ -127,17 +127,20 @@ jobs:
         if: matrix.is-canonical
         run: |
           VERIFY_SCRIPT="$PWD/scripts/verify-cli-pdf.mjs"
+          API_SCRIPT="$PWD/scripts/verify-packed-consumer.mjs"
           TARBALL=$(npm pack --ignore-scripts | tail -n 1)
           CONSUMER_DIR=$(mktemp -d)
           cp "$TARBALL" "$CONSUMER_DIR/"
           pushd "$CONSUMER_DIR"
           npm init -y
           npm install "./$TARBALL"
+          npm audit --omit=dev --audit-level=low
           npx md2pdf --version
           npx md2pdf doctor
           echo "# Canonical Packed Consumer Test" > test.md
           npx md2pdf test.md -o output.pdf --no-cache --force
           node "$VERIFY_SCRIPT" output.pdf 1 "Canonical Packed Consumer Test"
+          node "$API_SCRIPT" "$CONSUMER_DIR"
           popd
           rm -rf "$CONSUMER_DIR" "$TARBALL"
         shell: bash

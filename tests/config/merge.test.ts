@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { mergeConfig } from '../../src/config/merge.js';
 
 describe('mergeConfig()', () => {
+  it('leaves an unspecified Mermaid theme available for the selected document theme', () => {
+    expect(mergeConfig({ theme: 'dracula' }).mermaid?.theme).toBeUndefined();
+  });
   it('preserves disabled boolean features when a profile adds object settings', () => {
     for (const override of [{ enabled: false }, { theme: 'dark' }]) {
       const result = mergeConfig({ mermaid: false, profiles: { selected: { mermaid: override } } }, 'selected');

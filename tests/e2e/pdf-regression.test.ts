@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { runCli } from '../contract/helpers.js';
-import { inspectPdf, extractPdfText, verifyEncryptedPdf, hasPdftotext } from '../helpers/pdf.js';
+import { inspectPdf, extractPdfText, verifyEncryptedPdf, hasPdftotext, pdfWords, pdfRegionPixels } from '../helpers/pdf.js';
 
 // ponytail: End-to-end PDF output regression tests for documented features and prior regressions
 
@@ -39,6 +39,11 @@ describe('PDF Output Regression Suite', () => {
     const inspection = await inspectPdf(outputPath);
     expect(inspection.pageCount).toBeGreaterThanOrEqual(1);
 
+    const headerWords = pdfWords(outputPath).map(word => word.text);
+    for (const word of ['Test', 'ID', 'Text', 'Check', 'Structural', 'Final', 'Status', 'Marker']) {
+      expect(headerWords, `Short table header remains a complete word: ${word}`).toContain(word);
+    }
+
     // Raw extraction keeps each cell together; layout extraction interleaves wrapped cells.
     const text = extractPdfText(outputPath, { raw: true }).replace(/\s+/g, '');
     for (const marker of ['FinalStatusMarker', 'STATUS_MARKER_PRESENT', 'MERGE_MARKER_PRESENT']) {
@@ -72,6 +77,37 @@ describe('PDF Output Regression Suite', () => {
     expect(text).toContain('NormalTextAfterFence');
     expect(text).toContain('NormalTextAfterInline');
   }, 60000);
+
+  it('wraps a long unbroken table heading while retaining complete content inside the page', async () => {
+    const input = path.join(tmpDir, 'long-table-heading.md');
+    const output = path.join(tmpDir, 'long-table-heading.pdf');
+    const heading = 'LONG_HEADER_' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.repeat(5);
+    fs.writeFileSync(input, `# Long Table Heading\n\n| ID | ${heading} | Status |\n|---|---|---|\n| T001 | BODY_MARKER | COMPLETE_MARKER |\n`);
+    expect(runCli(`"${input}" -o "${output}"`).status).toBe(0);
+    expect(extractPdfText(output, { raw: true }).replace(/\s+/g, '')).toContain(heading);
+    const inspection = await inspectPdf(output);
+    for (const word of pdfWords(output)) {
+      expect(word.xMin).toBeGreaterThanOrEqual(0);
+      expect(word.xMax).toBeLessThanOrEqual(inspection.pageSize.width);
+    }
+    expect(extractPdfText(output)).toContain('COMPLETE_MARKER');
+  }, 60000);
+
+  it('prints a visible Dracula Mermaid connector on the white PDF page', async () => {
+    const input = path.join(fixturesDir, 'mermaid-contrast.md');
+    for (const theme of ['default', 'dracula']) {
+      const output = path.join(tmpDir, `mermaid-contrast-${theme}.pdf`);
+      expect(runCli(`"${input}" --theme ${theme} -o "${output}"`).status).toBe(0);
+      expect((await inspectPdf(output)).pageCount).toBe(1);
+      const words = pdfWords(output);
+      const start = words.find(word => word.text === 'Start');
+      expect(start, 'Rendered diagram must contain its Start label').toBeDefined();
+      expect(words.some(word => word.text === 'Finish')).toBe(true);
+      // Sample the connector below Start, away from both the node border and edge label.
+      const pixels = pdfRegionPixels(output, (start!.xMin + start!.xMax) / 2 - 2, start!.yMax + 8, 5, 6);
+      expect([...pixels].filter(value => value < 180).length, `${theme} connector must contrast with white`).toBeGreaterThan(2);
+    }
+  }, 120000);
 
   it('correctly creates an encrypted merged PDF rejecting invalid passwords', async () => {
     const inputA = path.join(fixturesDir, 'chapter_a.md');

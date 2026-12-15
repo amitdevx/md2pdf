@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { convert } from '../../src/core/index.js';
+import { execFileSync } from 'node:child_process';
+import { extractPdfText } from '../helpers/pdf.js';
 
 describe('local image file boundary', () => {
-  it.skipIf(process.platform === 'win32')('allows an in-root image and blocks sibling, traversal, and symlink targets', async () => {
+  it('allows an in-root image and blocks sibling, traversal, and symlink targets', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'md2pdf-boundary-'));
     try {
       const allowed = path.join(root, 'workspace');
@@ -17,15 +19,16 @@ describe('local image file boundary', () => {
       fs.writeFileSync(path.join(allowed, 'safe.svg'), safeSvg);
       fs.writeFileSync(path.join(sibling, 'secret.svg'), secretSvg);
       fs.writeFileSync(path.join(root, 'traversal.svg'), secretSvg);
-      fs.symlinkSync(path.join(sibling, 'secret.svg'), path.join(allowed, 'link.svg'));
-      expect(fs.realpathSync(path.join(allowed, 'link.svg'))).toBe(fs.realpathSync(path.join(sibling, 'secret.svg')));
+      // Directory junctions exercise real Windows path redirection without admin-only file symlinks.
+      fs.symlinkSync(sibling, path.join(allowed, 'link'), process.platform === 'win32' ? 'junction' : 'dir');
+      expect(fs.realpathSync(path.join(allowed, 'link', 'secret.svg'))).toBe(fs.realpathSync(path.join(sibling, 'secret.svg')));
 
       const input = path.join(allowed, 'input.md');
       fs.writeFileSync(input, [
         '![Allowed](safe.svg)',
         '![Sibling](../workspace-evil/secret.svg)',
         '![Traversal](../traversal.svg)',
-        '![Symlink](link.svg)'
+        '![Symlink](link/secret.svg)'
       ].join('\n\n'));
       const result = await convert({ input, output: path.join(allowed, 'output.pdf'), cache: false });
       expect(result.pageCounts).toBeGreaterThan(0);
@@ -34,7 +37,19 @@ describe('local image file boundary', () => {
       expect(result.html).not.toContain(Buffer.from(secretSvg).toString('base64'));
       for (const label of ['Sibling', 'Traversal', 'Symlink']) {
         expect(result.html).toContain(`[Blocked image: ${label}]`);
+        expect(extractPdfText(path.join(allowed, 'output.pdf'))).toContain(`[Blocked image: ${label}]`);
       }
+      const ppm = execFileSync('pdftoppm', ['-singlefile', '-r', '72', path.join(allowed, 'output.pdf')], { maxBuffer: 8 * 1024 * 1024 });
+      const header = ppm.subarray(0, 100).toString('ascii').match(/^P6\s+\d+\s+\d+\s+255\s/);
+      expect(header).not.toBeNull();
+      let green = 0;
+      let red = 0;
+      for (let i = header![0].length; i + 2 < ppm.length; i += 3) {
+        if (ppm[i] < 30 && ppm[i + 1] > 80 && ppm[i + 2] < 30) green++;
+        if (ppm[i] > 200 && ppm[i + 1] < 30 && ppm[i + 2] < 30) red++;
+      }
+      expect(green).toBeGreaterThan(20);
+      expect(red).toBe(0);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

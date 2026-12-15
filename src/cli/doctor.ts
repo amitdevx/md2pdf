@@ -10,6 +10,8 @@ import { Md2PdfError, Md2PdfErrorCode } from '../errors/index.js';
 import { detectBrowserError } from '../errors/detect.js';
 import { getRecommendation } from '../errors/recommendations.js';
 import { getMd2PdfHome } from '../core/home.js';
+import { createHash, randomBytes } from 'node:crypto';
+import { getProjectRoot } from '../utils/path.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -45,6 +47,15 @@ export default new Command('doctor')
       },
       checkSource: { browser: 'not tested' as 'checked now' | 'cached' | 'not tested', mermaid: 'not tested' as 'checked now' | 'cached' | 'not tested' },
       errorContext: null as Record<string, unknown> | null,
+    };
+    const healthCacheFile = path.join(getMd2PdfHome(), 'doctor-cache.json');
+    const healthKey = (browserPath: string) => {
+      const browserStat = fs.statSync(browserPath);
+      const mermaidPath = path.join(getProjectRoot(), 'assets/mermaid.min.js');
+      return createHash('sha256').update(JSON.stringify([
+        pkg.version, pkg.dependencies?.['playwright-core'], process.versions.node,
+        browserPath, browserStat.size, browserStat.mtimeMs,
+      ])).update(fs.readFileSync(mermaidPath)).digest('hex');
     };
 
     const cpus = os.cpus().length;
@@ -112,14 +123,16 @@ export default new Command('doctor')
       }
 
       let skipBrowserLaunch = false;
-      const CACHE_FILE = path.join(getMd2PdfHome(), 'browser-cache.json');
-      if (!process.env.MD2PDF_BROWSER && cached?.executablePath && fs.existsSync(CACHE_FILE)) {
-         const mtime = fs.statSync(CACHE_FILE).mtimeMs;
-         if (Date.now() - mtime < 24 * 60 * 60 * 1000) {
+      if (!process.env.MD2PDF_BROWSER && cached?.executablePath) {
+        try {
+         const health = JSON.parse(fs.readFileSync(healthCacheFile, 'utf8'));
+         const age = Date.now() - health.checkedAt;
+         const allPassed = Object.keys(results.checks).every(key => health.checks?.[key] === true);
+         if (age >= 0 && age < 24 * 60 * 60 * 1000 && health.key === healthKey(cached.executablePath) && allPassed) {
             skipBrowserLaunch = true;
             results.checkSource.browser = 'cached';
             results.checkSource.mermaid = 'cached';
-            const mins = Math.round((Date.now() - mtime) / 60000);
+            const mins = Math.round(age / 60000);
             checks.push({ name: `Browser functional (cached from ${mins} minutes ago)`, status: true });
             results.checks.browserInstalled = true;
             results.checks.browserLaunch = true;
@@ -127,6 +140,7 @@ export default new Command('doctor')
             results.checks.mermaidRender = true;
             results.checks.pdfGenerate = true;
          }
+        } catch { /* A browser path alone is not proof of a successful health check. */ }
       }
 
       if (skipBrowserLaunch) {
@@ -158,8 +172,8 @@ export default new Command('doctor')
           spinner = ora({ text: 'Testing Mermaid rendering...', ...oraOptions }).start();
         }
 
+        results.checkSource.mermaid = 'checked now';
         try {
-          const { getProjectRoot } = await import('../utils/path.js');
           const mermaidPath = path.join(getProjectRoot(), 'assets/mermaid.min.js');
           await page.setContent('<!DOCTYPE html><html><body><div class="mermaid">graph TD;\nA-->B;</div></body></html>');
           await page.addScriptTag({ path: mermaidPath });
@@ -170,14 +184,20 @@ export default new Command('doctor')
             } }).mermaid;
             mermaid.initialize({ startOnLoad: false });
             const { svg } = await mermaid.render('md2pdf-doctor-mermaid', 'graph TD; A-->B;');
-            return /<svg\b/.test(svg) && svg.includes('</svg>');
+            const document = new DOMParser().parseFromString(svg, 'image/svg+xml');
+            const nodes = [...document.querySelectorAll('.node')];
+            const labels = nodes.map(node => node.textContent?.trim());
+            return nodes.length === 2 && labels.includes('A') && labels.includes('B')
+              && document.querySelectorAll('.edgePaths path').length > 0;
           });
           if (!validSvg) throw new Error('Mermaid did not produce a valid SVG');
           results.checks.mermaidRender = true;
           results.checkSource.mermaid = 'checked now';
           checks.push({ name: 'Mermaid rendering', status: true });
-        } catch {
+        } catch (error) {
           checks.push({ name: 'Mermaid rendering (failed)', status: false });
+          throw new Md2PdfError(Md2PdfErrorCode.ERR_UNKNOWN, 'Mermaid Self-Check Failed',
+            error instanceof Error ? error.message : String(error));
         }
 
         if (spinner) {
@@ -230,6 +250,19 @@ export default new Command('doctor')
       }
 
 
+      if (!skipBrowserLaunch && !process.env.MD2PDF_BROWSER && Object.values(results.checks).every(value => value)) {
+        const browserPath = readCache()?.executablePath;
+        if (browserPath) {
+          const temporary = `${healthCacheFile}.${randomBytes(8).toString('hex')}.tmp`;
+          try {
+            fs.writeFileSync(temporary, JSON.stringify({ key: healthKey(browserPath), checkedAt: Date.now(), checks: results.checks }), { flag: 'wx', mode: 0o600 });
+            fs.renameSync(temporary, healthCacheFile);
+          } catch {
+            // A cache-write failure must not invalidate checks that actually ran.
+            try { fs.unlinkSync(temporary); } catch { /* already absent */ }
+          }
+        }
+      }
     } catch (e: unknown) {
       if (spinner) spinner.stop();
           if (!options.json) console.log('  ' + pc.red('FAIL') + ' ' + 'Test failed');

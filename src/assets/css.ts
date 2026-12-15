@@ -132,6 +132,9 @@ table th, table td {
 
 table th {
   min-width: 4ch;
+  max-width: 20ch;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 table code {
@@ -372,6 +375,10 @@ export const printCss = `
   table th, table td {
     word-break: break-word !important;
     overflow-wrap: anywhere !important;
+  }
+  table th {
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
   }
   table code {
     word-break: break-all !important;

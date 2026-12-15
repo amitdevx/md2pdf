@@ -12,6 +12,7 @@ export async function processBeforeRender(
     theme?: string;
     globalMermaidTheme?: MermaidTheme;
     themeVariables?: Record<string, string>;
+    mermaidDefaults?: { theme?: MermaidTheme; themeVariables?: Record<string, string> };
     timeout?: number;
     mermaidEnabled?: boolean;
     maxWidth?: string;
@@ -34,7 +35,8 @@ export async function processBeforeRender(
       options?.maxWidth,
       options?.maxHeight,
       options?.sharedMermaidPage,
-      options?.permissiveMermaid
+      options?.permissiveMermaid,
+      options?.mermaidDefaults
     );
     html = inlineMermaidSvgs(html, renderedSvgs);
   }

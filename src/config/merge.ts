@@ -145,6 +145,9 @@ export function mergeConfig(
   // Map to ConvertOptions
   return {
     input: cliFlags?.input || '',
+    watch: cliFlags?.watch ?? merged.watch,
+    splitByHeading: cliFlags?.splitByHeading ?? merged.splitByHeading,
+    merge: cliFlags?.merge || merged.merge || (merged.output?.merge ? merged.output.filename || 'merged.pdf' : undefined),
     output: merged.output?.filename || merged.output?.dir || cliFlags?.output || 'output.pdf',
     landscape: cliFlags?.landscape ?? merged.landscape,
     paper: (merged.paper || 'A4') as ConvertOptions['paper'],
@@ -171,7 +174,7 @@ export function mergeConfig(
     explicitCliTheme: cliFlags?.theme !== undefined,
     mermaid: {
       enabled: typeof merged.mermaid === 'object' ? (merged.mermaid.enabled !== false) : (merged.mermaid !== false),
-      theme: typeof merged.mermaid === 'object' && merged.mermaid !== null && 'theme' in merged.mermaid ? (merged.mermaid.theme as ConvertOptions['mermaid'] extends { theme?: infer T } ? T : never) : 'default',
+      theme: typeof merged.mermaid === 'object' && merged.mermaid !== null && 'theme' in merged.mermaid ? (merged.mermaid.theme as ConvertOptions['mermaid'] extends { theme?: infer T } ? T : never) : undefined,
       explicitCliTheme: cliFlags?.mermaidTheme !== undefined,
       themeVariables: typeof merged.mermaid === 'object' ? merged.mermaid.themeVariables : undefined,
       timeout: typeof merged.mermaid === 'object' ? merged.mermaid.timeout : 30000,

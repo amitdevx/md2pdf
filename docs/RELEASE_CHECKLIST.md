@@ -39,8 +39,8 @@ This runs 8 automated gates. All must pass.
 | 1: Repo Hygiene | Debug files, version match, conflicts | B23, RP01 |
 | 2: Static Analysis | Lint errors, TypeScript errors | all lint regressions |
 | 3: Build Integrity | mermaid.min.js, theme CSS, files array | B07, RP02 |
-| 4: Unit Tests | All 47 vitest tests | general regressions |
-| 5: Exit Code Contract | All 17 exit codes correct | B01, B12, B14, B15, B20, B21, B26 |
+| 4: Unit Tests | Complete current Vitest suite and concurrency benchmark | general regressions |
+| 5: Exit Code Contract | Documented exit behavior | B01, B12, B14, B15, B20, B21, B26 |
 | 6: JSON-errors Contract | All paths valid JSON on stdout | B02, B11, B16 |
 | 7: Cache Ordering | Traversal/browser blocked on warm cache | B20, B21 |
 | 8: Package Integrity | npm pack contents, audit, version unique | B07, B24, RP02 |
@@ -49,9 +49,15 @@ If any gate fails: **fix it first, do not publish**.
 
 ---
 
-## Phase 4 - Manual Spot Checks (5 minutes)
+## Phase 4 - Actual PDF and Consumer Verification
 
-These cannot be automated without a live browser but take under 5 minutes:
+Run these against the packed candidate with a real browser. CI automates the CLI/API checks and retains PDFs, extracted text, metadata and 150-DPI page renders. Open the images for visual approval; a successful command or a nonempty PDF is not enough.
+
+- [ ] Install the exact tarball in a clean consumer and run `npm audit --omit=dev --audit-level=low`
+- [ ] Run `node scripts/verify-packed-consumer.mjs <consumer-directory>` to verify public API exports, lifecycle timing, relative images, embedded/plugin math and plugin transformations
+- [ ] Review `pdf-test-artifacts/`: theme/diagram contrast, table wrapping, headers, pagination and image scaling
+- [ ] Confirm the complete OS/Node matrix passes on the exact release commit; record platform-specific skips
+- [ ] Check `doctor --json` reports fresh, cached and not-tested states accurately
 
 - [ ] `md2pdf init` completes without error on a clean environment
 - [ ] `md2pdf doctor` shows the correct browser path
@@ -59,6 +65,14 @@ These cannot be automated without a live browser but take under 5 minutes:
 - [ ] `md2pdf mermaid.md` produces a PDF with a visible diagram
 - [ ] `md2pdf list-themes` lists all 7 themes
 - [ ] `md2pdf --version` shows the new version number
+
+For the larger performance gate, use `scripts/benchmark-release.py` with separate baseline and candidate CLI entries, a fixed Chromium executable, 100 documents, at least 10 actual pages, and three repetitions. It runs six cohorts (text, Mermaid, math, Obsidian, Markdown and mixed), cold and warm caches, records wall time and peak process-tree memory, validates every PDF and renders every page. Failed PDFs are excluded from successful throughput. Inspect the saved sample page renders before approving results. The Python runner needs PyMuPDF and psutil as non-project audit utilities.
+
+```bash
+python3 scripts/benchmark-release.py --baseline /path/to/baseline/dist/cli/index.js \
+  --candidate /path/to/candidate/dist/cli/index.js --browser /path/to/chromium \
+  --output /path/to/benchmark-evidence --documents 100 --pages 10 --repetitions 3
+```
 
 ---
 

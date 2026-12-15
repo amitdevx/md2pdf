@@ -81,6 +81,7 @@ export async function handleBatch(
     fromCache: boolean;
     hasMermaid: boolean;
     __preparsed?: { data: Record<string, unknown>; content: string };
+    rawContent?: string;
   }
 
   try {
@@ -188,6 +189,7 @@ export async function handleBatch(
       }
       
       rec.hasMermaid = rawContent.includes('```mermaid');
+      rec.rawContent = rawContent;
 
       const matter = (await import('gray-matter')).default;
       let parsed: { data: Record<string, unknown>; content: string } | undefined;
@@ -228,7 +230,7 @@ export async function handleBatch(
       convertOptions.__preparsed = rec.__preparsed;
       if (convertOptions.cache === false) continue;
       try {
-        const fileHash = computeHash(rec.__preparsed.content, convertOptions);
+        const fileHash = computeHash(rec.rawContent ?? rec.__preparsed.content, convertOptions);
         if (checkCache(rec.input, fileHash, rec.output)) {
           const { readPdfPageCount } = await import('../../pdf/page-count.js');
           rec.pageCounts = await readPdfPageCount(rec.output);
@@ -301,7 +303,7 @@ export async function handleBatch(
         const useCache = convertOptions.cache !== false;
         if (useCache && rec.__preparsed?.content) {
           try {
-            const fileHash = computeHash(rec.__preparsed.content, convertOptions);
+            const fileHash = computeHash(rec.rawContent ?? rec.__preparsed.content, convertOptions);
             if (checkCache(rec.input, fileHash, rec.output)) {
               const { readPdfPageCount } = await import('../../pdf/page-count.js');
               rec.pageCounts = await readPdfPageCount(rec.output);

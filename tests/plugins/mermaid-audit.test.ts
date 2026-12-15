@@ -3,6 +3,7 @@ import { chromium, type Browser } from 'playwright-core';
 import { renderMermaidBlocks } from '../../src/plugins/mermaid/renderer.js';
 import { parseMarkdown } from '../../src/parser/index.js';
 import type { MermaidBlock } from '../../src/plugins/mermaid/detector.js';
+import { processBeforeRender } from '../../src/renderer/pipeline.js';
 
 describe('Mermaid audit regressions', () => {
   let browser: Browser;
@@ -32,6 +33,23 @@ describe('Mermaid audit regressions', () => {
     const result = await renderMermaidBlocks(browser,[{id:'edge-label',source:'graph LR\nA[Start] -->|clear edge label| B[Finish]'}],[]);
     expect(result[0].svgHtml).toContain('.edgeLabel rect{opacity:1!important;}');
     expect(result[0].svgHtml).toContain('clear edge label');
+  });
+  it('keeps built-in palettes out of diagram and explicit global theme overrides', async () => {
+    const blocks: MermaidBlock[] = [
+      { id: 'inherited', source: 'graph TD\nA[Inherited] --> B' },
+      { id: 'override', theme: 'neutral', source: 'graph TD\nA[Override] --> B' },
+    ];
+    const html = '<div id="inherited" class="mermaid-container"></div><div id="override" class="mermaid-container"></div>';
+    const defaults = { theme: 'base' as const, themeVariables: { primaryColor: '#ff79c6', lineColor: '#6272a4' } };
+    const inherited = await processBeforeRender(html, browser, blocks, [], { theme: 'dracula', mermaidDefaults: defaults });
+    expect(inherited.split('id="override-svg"')[0]).toContain('#ff79c6');
+    expect(inherited.split('id="override-svg"')[1]).not.toContain('#ff79c6');
+    const explicit = await processBeforeRender(html, browser, blocks, [], { theme: 'dracula', mermaidDefaults: defaults, globalMermaidTheme: 'neutral' });
+    expect(explicit).not.toContain('#ff79c6');
+    const userVariables = await processBeforeRender(html, browser, blocks, [], {
+      theme: 'dracula', mermaidDefaults: defaults, globalMermaidTheme: 'base', themeVariables: { lineColor: '#123456' },
+    });
+    expect(userVariables).toContain('#123456');
   });
   it('matches three alternating-theme results to their IDs with a controlled failure', async () => {
     const warnings: string[] = [];

@@ -549,8 +549,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
       const { processBeforeRender } = await import('../renderer/pipeline.js');
       const processedHtml = await processBeforeRender(html, browser, mermaidBlocks, warnings, {
         theme: themeName,
-        globalMermaidTheme: (options.mermaid?.explicitCliTheme ? options.mermaid.theme : frontmatter.mermaid?.theme || options.mermaid?.theme || theme?.mermaidTheme) as import('../plugins/mermaid/theme-map.js').MermaidTheme | undefined,
-        themeVariables: { ...theme?.mermaidThemeVariables, ...options.mermaid?.themeVariables },
+        globalMermaidTheme: (options.mermaid?.explicitCliTheme ? options.mermaid.theme : frontmatter.mermaid?.theme || options.mermaid?.theme) as import('../plugins/mermaid/theme-map.js').MermaidTheme | undefined,
+        themeVariables: options.mermaid?.themeVariables,
+        mermaidDefaults: { theme: theme?.mermaidTheme as import('../plugins/mermaid/theme-map.js').MermaidTheme | undefined, themeVariables: theme?.mermaidThemeVariables },
         timeout: safeTimeout,
         mermaidEnabled: safeEnabled,
         maxWidth: frontmatter.mermaid?.maxWidth || options.mermaid?.maxWidth,

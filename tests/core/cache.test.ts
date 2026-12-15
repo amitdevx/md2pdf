@@ -7,6 +7,20 @@ import fs from 'node:fs';
 describe('Cache Module', () => {
   const tempDir = path.join(os.tmpdir(), 'md2pdf-cache-test');
 
+  it('invalidates Obsidian images, HTML images and assets referenced by a Markdown cover', () => {
+    const input = path.join(tempDir, 'input.md');
+    const cover = path.join(tempDir, 'cover.md');
+    const asset = path.join(tempDir, 'asset.svg');
+    const options = { input, coverPage: cover };
+    for (const source of ['![[asset.svg]]', '<img src="asset.svg">', '# Body']) {
+      fs.writeFileSync(cover, source === '# Body' ? '![Cover Image](asset.svg)' : '# Cover');
+      fs.writeFileSync(asset, '<svg>old</svg>');
+      const before = computeHash(source, options);
+      fs.writeFileSync(asset, '<svg>new</svg>');
+      expect(computeHash(source, options), source).not.toBe(before);
+    }
+  });
+
   beforeEach(() => {
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });

@@ -89,14 +89,24 @@ export function computeHash(content: string, options: unknown): string {
     const embedRegex = /!\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
     for (const match of text.matchAll(embedRegex)) {
       const name = match[1].trim();
-      const note = name.endsWith('.md') ? name : `${name}.md`;
+      const note = path.extname(name) ? name : `${name}.md`;
       const candidate = path.resolve(baseDir, note);
-      const target = fs.existsSync(candidate) ? candidate : path.resolve(vaultRoot, note);
+      const attachmentFolder = typeof opts.obsidian === 'object' && opts.obsidian !== null
+        ? (opts.obsidian as { attachmentFolder?: string }).attachmentFolder : undefined;
+      const attachment = attachmentFolder ? path.resolve(vaultRoot, attachmentFolder, name) : undefined;
+      const target = fs.existsSync(candidate) ? candidate
+        : attachment && fs.existsSync(attachment) ? attachment : path.resolve(vaultRoot, note);
       hashFile(target, target.endsWith('.md'));
+    }
+    for (const match of text.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+      if (/^(?:https?:|data:|file:)/i.test(match[1])) continue;
+      let target = match[1];
+      try { target = decodeURIComponent(target); } catch { /* keep literal path */ }
+      hashFile(path.resolve(baseDir, target), false);
     }
   };
   scan(content, inputDir);
-  if (typeof opts.coverPage === 'string') hashFile(path.resolve(opts.coverPage), false);
+  if (typeof opts.coverPage === 'string') hashFile(path.resolve(opts.coverPage), /\.md$/i.test(opts.coverPage));
 
   return hash.digest('hex');
 }
