@@ -47,7 +47,8 @@ jobs:
         run: npm run lint
 
   test:
-    name: Test (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    # Match the repository ruleset contexts on the actual OS/Node test jobs.
+    name: build (${{ matrix.os }}, ${{ matrix.node-version }})
     needs: quality
     runs-on: ${{ matrix.os }}
     strategy:
