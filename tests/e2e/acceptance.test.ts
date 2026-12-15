@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { runCli } from '../helpers/cli.js';
 import { extractPdfText, inspectPdf, verifyEncryptedPdf } from '../helpers/pdf.js';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib';
 
 const root = process.env.MD2PDF_TEST_ARTIFACTS
   ? path.resolve(process.env.MD2PDF_TEST_ARTIFACTS, 'acceptance')
@@ -31,6 +31,16 @@ async function waitFor(assertion: () => void, timeout = 45000) {
 afterAll(() => { if (!process.env.MD2PDF_TEST_ARTIFACTS) fs.rmSync(root, { recursive: true, force: true }); });
 
 describe('output acceptance controls', () => {
+  it('writes the configured document language into the actual PDF catalog', async () => {
+    const cwd = fixture('metadata-language');
+    fs.writeFileSync(path.join(cwd, 'input.md'), '# Language\nLANGUAGE_BODY_TOKEN');
+    fs.writeFileSync(path.join(cwd, 'config.json'), JSON.stringify({ metadata: { lang: 'fr-FR' } }));
+    const output = path.join(cwd, 'output.pdf');
+    expect((await runCli(['input.md', '--config', 'config.json', '-o', output, '--no-cache'], { cwd })).status).toBe(0);
+    const doc = await PDFDocument.load(fs.readFileSync(output));
+    expect(doc.catalog.lookup(PDFName.of('Lang'), PDFString).decodeText()).toBe('fr-FR');
+    expect(extractPdfText(output)).toContain('LANGUAGE_BODY_TOKEN');
+  });
   it('updates actual cached PDFs after Obsidian, HTML and Markdown-cover image dependencies change', async () => {
     const cwd = fixture('image-cache');
     const env = { MD2PDF_HOME: path.join(cwd, 'runtime') };
@@ -110,9 +120,12 @@ describe('output acceptance controls', () => {
     expect(first.status, first.stderr).toBe(0);
     const before = ['alpha', 'beta'].map(name => raster(path.join(cwd, `${name}.pdf`)));
     const launchLog = path.join(cwd, 'launch.log');
-    const preload = path.join(cwd, 'observe-launch.cjs');
+    const preload = path.join(cwd, 'observe launch.cjs');
+    // NODE_OPTIONS interprets backslashes inside quotes as escapes, including Windows separators.
+    const observerPath = process.platform === 'win32' ? preload.replaceAll('\\', '/') : preload;
+    const observerOptions = `--require ${JSON.stringify(observerPath)}`;
     fs.writeFileSync(preload, `const cp=require('node:child_process');const fs=require('node:fs');const original=cp.spawn;cp.spawn=function(file,args,...rest){if(args?.includes('--remote-debugging-pipe'))fs.appendFileSync(${JSON.stringify(launchLog)},String(file)+'\\n');return original.call(this,file,args,...rest)};`);
-    const cached = await runCli(args, { cwd, env: { ...env, NODE_OPTIONS: `--require "${preload}"` } });
+    const cached = await runCli(args, { cwd, env: { ...env, NODE_OPTIONS: observerOptions } });
     expect(cached.status, cached.stderr).toBe(0);
     expect(cached.stdout).toContain('2 succeeded');
     expect(fs.existsSync(launchLog)).toBe(false);
@@ -123,7 +136,7 @@ describe('output acceptance controls', () => {
     }
     // Prove the observer can see a real launch rather than trusting a silent logger.
     expect((await runCli(['alpha.md', '-o', 'fresh.pdf', '--no-cache', '--force'], {
-      cwd, env: { ...env, NODE_OPTIONS: `--require "${preload}"` },
+      cwd, env: { ...env, NODE_OPTIONS: observerOptions },
     })).status).toBe(0);
     expect(fs.readFileSync(launchLog, 'utf8').trim().length).toBeGreaterThan(0);
   }, 120000);
@@ -283,8 +296,8 @@ describe('output acceptance controls', () => {
     const font = await cover.embedFont(StandardFonts.Helvetica);
     cover.addPage().drawText('PDF_COVER_TOKEN', { x: 40, y: 700, font });
     fs.writeFileSync(path.join(cwd, 'cover.pdf'), await cover.save());
-    // Fixed valid PNG; body and watermark assertions do not depend on image text extraction.
-    fs.writeFileSync(path.join(cwd, 'cover.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQKsAAAAASUVORK5CYII=', 'base64'));
+    // A visible green cover is both structurally inspected and checked in the actual raster.
+    fs.writeFileSync(path.join(cwd, 'cover.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAH0lEQVR4nGNkaGCgKWCirfGjFoxaMGrBqAWjFlAHAABuPQCgC3S8gwAAAABJRU5ErkJggg==', 'base64'));
     for (const extension of ['pdf', 'png']) {
       const output = path.join(cwd, `cover-${extension}.pdf`);
       expect((await runCli(['input.md', '--cover-page', `cover.${extension}`, '--watermark', 'ALLPAGES', '-o', output, '--no-cache'], { cwd })).status).toBe(0);
@@ -295,7 +308,15 @@ describe('output acceptance controls', () => {
       if (extension === 'pdf') expect(pages[0]).toContain('PDF_COVER_TOKEN');
       else {
         const images = execFileSync('pdfimages', ['-list', output], { encoding: 'utf8' });
-        expect(images).toMatch(/\b1\s+\d+\s+image\s+1\s+1\b/);
+        expect(images).toMatch(/\b1\s+\d+\s+image\s+32\s+16\b/);
+        const pixels = execFileSync('pdftoppm', ['-singlefile', '-r', '72', output], { maxBuffer: 16 * 1024 * 1024 });
+        const header = pixels.subarray(0, 100).toString('ascii').match(/^P6\s+\d+\s+\d+\s+255\s/);
+        expect(header).not.toBeNull();
+        let green = 0;
+        for (let i = header![0].length; i + 2 < pixels.length; i += 3) {
+          if (pixels[i] < 30 && pixels[i + 1] > 80 && pixels[i + 2] < 30) green++;
+        }
+        expect(green, 'Actual image-cover page must contain the green image').toBeGreaterThan(100);
       }
     }
   }, 120000);

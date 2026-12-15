@@ -518,6 +518,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
 
     html = await renderHtmlTemplate(finalHtml, title, { 
       cssclass: frontmatter.cssclass,
+      lang: options.metadata?.lang,
       mathEnabled: options.math?.enabled,
       obsidianEnabled: !!options.obsidian,
       theme,

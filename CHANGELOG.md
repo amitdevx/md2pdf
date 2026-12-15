@@ -1,6 +1,7 @@
 ## [1.0.1] - 2026-12-13
 
 ### Fixed
+- Preserved configured document language in the HTML and final PDF language catalog entry.
 - Corrected printed Mermaid connector contrast and kept document palettes separate from explicit diagram/global theme overrides.
 - Applied configured output/split/merge routing, preserved JSON configuration errors, and invalidated image/Markdown-cover dependencies in the cache. Warm batch preflight now hashes the same original source as conversion.
 - Required a successful doctor health check before reporting cached browser/Mermaid health.

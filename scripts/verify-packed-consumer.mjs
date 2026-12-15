@@ -22,10 +22,18 @@ const result = await convert({
   obsidian: { embedNotes: true }, plugins: [
     createMarkdownPlugin({ name: 'consumer-markdown', setup() { events.push('setup'); }, teardown() { events.push('teardown'); },
       plugin: () => tree => { tree.children.push({ type: 'paragraph', children: [{ type: 'text', value: 'MARKDOWN_PLUGIN_TOKEN' }] });
-        tree.children.push({ type: 'math', value: '\\\\frac{1}{2}' }); } }),
+        tree.children.push({ type: 'inlineMath', value: '\\\\frac{1}{2}', data: {
+          hName: 'code', hProperties: { className: ['language-math', 'math-inline'] },
+          hChildren: [{ type: 'text', value: '\\\\frac{1}{2}' }]
+        } }); } }),
     createRenderPlugin({ name: 'consumer-render', hooks: {
       beforeRender(html) { events.push('beforeRender'); return html.replace('</body>', '<p>RENDER_PLUGIN_TOKEN</p></body>'); },
       async afterPageLoad(page) { events.push('afterPageLoad'); await page.evaluate(() => {
+        const equations = [...document.querySelectorAll('.katex')];
+        if (equations.length !== 2 || document.querySelector('.katex-error') ||
+          !equations.some(node => node.querySelector('.mfrac') && node.textContent.includes('frac'))) {
+          throw new Error('Both embedded and plugin equations must render, including the plugin fraction');
+        }
         const p = document.createElement('p'); p.textContent = 'PAGE_PLUGIN_TOKEN'; document.body.appendChild(p);
       }); },
       afterPdf(bytes) { events.push('afterPdf'); return bytes; }
@@ -51,6 +59,7 @@ for (const marker of ['API_BODY_TOKEN', 'EMBEDDED_MATH_TOKEN', 'MARKDOWN_PLUGIN_
 }
 const fonts = execFileSync('pdffonts', [pdf], { encoding: 'utf8' });
 assert.match(fonts, /KaTeX/, 'Embedded/plugin math must use the actual KaTeX fonts');
+assert(!text.includes('\\frac'), 'Plugin equation must not appear as literal TeX');
 const ppm = execFileSync('pdftoppm', ['-singlefile', '-r', '72', pdf], { maxBuffer: 16 * 1024 * 1024 });
 const header = ppm.subarray(0, 100).toString('ascii').match(/^P6\s+\d+\s+\d+\s+255\s/);
 assert(header, 'Expected RGB page raster');

@@ -20,7 +20,7 @@ export async function injectMetadata(
   watermarkText?: string
 ): Promise<number> {
   const hasMetadata = metadata.title || metadata.author || metadata.subject
-    || metadata.keywords || metadata.creator || metadata.producer || metadata.creationDate;
+    || metadata.keywords || metadata.creator || metadata.producer || metadata.creationDate || metadata.lang;
   const hasHeadings = headings && headings.length > 0;
 
   if (!hasMetadata && !hasHeadings && !watermarkText) {
@@ -33,6 +33,7 @@ export async function injectMetadata(
   const pdfDoc = await PDFDocument.load(pdfBytes);
 
   if (metadata.title) pdfDoc.setTitle(metadata.title);
+  if (metadata.lang) pdfDoc.setLanguage(metadata.lang);
   if (metadata.author) pdfDoc.setAuthor(metadata.author);
   if (metadata.subject) pdfDoc.setSubject(metadata.subject);
   if (metadata.keywords) pdfDoc.setKeywords(metadata.keywords.split(',').map(k => k.trim()));

@@ -26,7 +26,7 @@ Inline tags such as `#tag` and nested tags like `#nested/tag` are identified and
 
 ### YAML Frontmatter & Metadata
 The engine uses Obsidian's frontmatter fields for PDF metadata and optional visible titles:
-- **`title` & `date`**: Mapped into the PDF's internal document metadata. When visible heading injection is opted into via `--add-title` (or `--title <name>`), an `H1` title and date block are prepended to the rendered document body.
+- **`title` & `date`**: Mapped into the PDF's internal document metadata. With `--add-title` (or `--title <name>`), a title heading is prepended when the document has no H1 heading; existing H1 headings are preserved. A supplied frontmatter date is also prepended when this option is enabled. `--title` sets the PDF metadata title even when an existing H1 prevents heading injection.
 - **`cssclass`**: Applied to the `<body>` tag, enabling per-note custom CSS styling.
 - **`publish`**: If set to `false`, the CLI skips rendering this note during batch processing.
 - **Standard metadata**: Fields like `author`, `description`, `tags`, and `keywords` are stored directly in the generated PDF metadata (viewable in PDF reader properties).

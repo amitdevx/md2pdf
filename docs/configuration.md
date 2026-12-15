@@ -49,6 +49,7 @@ export default defineConfig({
   metadata: {
     author: 'Amit Divekar',
     keywords: ['docs', 'notes'],
+    lang: 'en', // HTML language and the final PDF catalog language
   },
 
   obsidian: {

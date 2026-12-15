@@ -101,8 +101,14 @@ for repetition in range(args.repetitions):
                         doc = pymupdf.open(file)
                         assert len(doc) >= args.pages, f'expected at least {args.pages} actual pages, got {len(doc)}'
                         text = ''.join(page.get_text() for page in doc)
+                        positions = []
                         for number in range(args.pages):
-                            assert f'PAGE_TOKEN_{number + 1:02d}' in text, f'missing page marker {number + 1}'
+                            marker = f'PAGE_TOKEN_{number + 1:02d}'
+                            assert text.count(marker) == 1, f'missing/duplicated page marker {number + 1}'
+                            positions.append(text.index(marker))
+                        assert positions == sorted(positions), 'document section order changed'
+                        if cohort in ['markdown', 'mixed']:
+                            assert 'const answer = 42;' in text, 'code example changed or missing'
                         if cohort in ['mermaid', 'mixed']:
                             assert 'Benchmark Start' in text and 'Benchmark Finish' in text, 'missing rendered diagram labels'
                             assert 'graph LR' not in text, 'raw Mermaid source instead of diagram'
@@ -114,6 +120,11 @@ for repetition in range(args.repetitions):
                         hashes = []
                         for number, page in enumerate(doc):
                             assert page.get_text().strip(), f'blank page {number + 1}'
+                            for block in page.get_text('dict')['blocks']:
+                                for line in block.get('lines', []):
+                                    for span in line['spans']:
+                                        x0, y0, x1, y1 = span['bbox']
+                                        assert x0 >= -1 and y0 >= -1 and x1 <= page.rect.width + 1 and y1 <= page.rect.height + 1, f'text outside page {number + 1}'
                             raster = page.get_pixmap(dpi=150)
                             hashes.append(hashlib.sha256(raster.samples).hexdigest())
                             if index == 0:

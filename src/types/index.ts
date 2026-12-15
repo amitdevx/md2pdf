@@ -1,6 +1,7 @@
 import type { AnyPlugin } from './plugin.js';
 
 export interface PdfMetadata {
+  lang?: string;
   title?: string;
   author?: string;
   subject?: string;
