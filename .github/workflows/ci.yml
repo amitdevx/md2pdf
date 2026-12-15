@@ -123,17 +123,10 @@ jobs:
         if: always()
         run: node scripts/render-test-evidence.mjs pdf-test-artifacts
 
-      - name: Upload PDF regression evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pdf-evidence-${{ matrix.os }}-node-${{ matrix.node-version }}
-          path: pdf-test-artifacts/
-          if-no-files-found: error
-
       - name: Packed Consumer Verification (Canonical)
         if: matrix.is-canonical
         run: |
+          VERIFY_SCRIPT="$PWD/scripts/verify-cli-pdf.mjs"
           TARBALL=$(npm pack --ignore-scripts | tail -n 1)
           CONSUMER_DIR=$(mktemp -d)
           cp "$TARBALL" "$CONSUMER_DIR/"
@@ -144,7 +137,7 @@ jobs:
           npx md2pdf doctor
           echo "# Canonical Packed Consumer Test" > test.md
           npx md2pdf test.md -o output.pdf --no-cache --force
-          node -e "if (!require('node:fs').existsSync('output.pdf')) process.exit(1);"
+          node "$VERIFY_SCRIPT" output.pdf 1 "Canonical Packed Consumer Test"
           popd
           rm -rf "$CONSUMER_DIR" "$TARBALL"
         shell: bash
@@ -153,17 +146,25 @@ jobs:
         run: |
           node -e "require('node:fs').writeFileSync('cli_core.md', '# CLI Core Check\n')"
           node dist/cli/index.js cli_core.md -o cli_core.pdf --no-cache --force
-          node -e "if (!require('node:fs').existsSync('cli_core.pdf')) process.exit(1);"
+          node scripts/verify-cli-pdf.mjs cli_core.pdf 1 "CLI Core Check"
 
           node -e "require('node:fs').writeFileSync('cli_pass.md', '# CLI Password & Watermark\n')"
           node dist/cli/index.js cli_pass.md -o cli_pass.pdf --password "secret" --watermark "CONFIDENTIAL" --no-cache --force
-          node -e "if (!require('node:fs').existsSync('cli_pass.pdf')) process.exit(1);"
+          node scripts/verify-cli-pdf.mjs cli_pass.pdf 1 "CLI Password & Watermark" "CONFIDENTIAL" --password secret
 
           node -e "require('node:fs').writeFileSync('chunk1.md', '# Chunk 1\n')"
           node -e "require('node:fs').writeFileSync('chunk2.md', '# Chunk 2\n')"
           node dist/cli/index.js --merge -o cli_merge.pdf chunk1.md chunk2.md --no-cache --force
-          node -e "if (!require('node:fs').existsSync('cli_merge.pdf')) process.exit(1);"
+          node scripts/verify-cli-pdf.mjs cli_merge.pdf 2 "Chunk 1" "Chunk 2"
         shell: bash
+
+      - name: Upload PDF regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-evidence-${{ matrix.os }}-node-${{ matrix.node-version }}
+          path: pdf-test-artifacts/
+          if-no-files-found: error
 
       - name: Upload Artifact
         if: matrix.is-canonical
