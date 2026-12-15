@@ -10,6 +10,8 @@ import { Md2PdfError, Md2PdfErrorCode } from '../errors/index.js';
 import { detectBrowserError } from '../errors/detect.js';
 import { getRecommendation } from '../errors/recommendations.js';
 import { getMd2PdfHome } from '../core/home.js';
+import { createHash, randomBytes } from 'node:crypto';
+import { getProjectRoot } from '../utils/path.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -43,7 +45,17 @@ export default new Command('doctor')
         mermaidRender: false,
         filesystem: false
       },
+      checkSource: { browser: 'not tested' as 'checked now' | 'cached' | 'not tested', mermaid: 'not tested' as 'checked now' | 'cached' | 'not tested' },
       errorContext: null as Record<string, unknown> | null,
+    };
+    const healthCacheFile = path.join(getMd2PdfHome(), 'doctor-cache.json');
+    const healthKey = (browserPath: string) => {
+      const browserStat = fs.statSync(browserPath);
+      const mermaidPath = path.join(getProjectRoot(), 'assets/mermaid.min.js');
+      return createHash('sha256').update(JSON.stringify([
+        pkg.version, pkg.dependencies?.['playwright-core'], process.versions.node,
+        browserPath, browserStat.size, browserStat.mtimeMs,
+      ])).update(fs.readFileSync(mermaidPath)).digest('hex');
     };
 
     const cpus = os.cpus().length;
@@ -81,8 +93,8 @@ export default new Command('doctor')
     const oraOptions = { prefixText: ' ' };
     let spinner: ReturnType<typeof ora> | null = null;
     if (!options.json) {
-      console.log(pc.bold('\nℹ  md2pdf System Health Check\n'));
-      checks.forEach(check => console.log(`  ${pc.green('✔')} ${check.name}`));
+      console.log(pc.bold('\nmd2pdf System Health Check\n'));
+      checks.forEach(check => console.log(`  ${pc.green('OK')} ${check.name}`));
       spinner = ora({ text: 'Discovering browser...', ...oraOptions }).start();
     }
 
@@ -107,16 +119,20 @@ export default new Command('doctor')
       
       if (spinner) {
         spinner.stop();
-          console.log('  ' + pc.green('✔') + ' ' + checks[checks.length - 1].name);
+          if (!options.json) console.log('  ' + pc.green('OK') + ' ' + checks[checks.length - 1].name);
       }
 
       let skipBrowserLaunch = false;
-      const CACHE_FILE = path.join(getMd2PdfHome(), 'browser-cache.json');
-      if (!process.env.MD2PDF_BROWSER && cached?.executablePath && fs.existsSync(CACHE_FILE)) {
-         const mtime = fs.statSync(CACHE_FILE).mtimeMs;
-         if (Date.now() - mtime < 24 * 60 * 60 * 1000) {
+      if (!process.env.MD2PDF_BROWSER && cached?.executablePath) {
+        try {
+         const health = JSON.parse(fs.readFileSync(healthCacheFile, 'utf8'));
+         const age = Date.now() - health.checkedAt;
+         const allPassed = Object.keys(results.checks).every(key => health.checks?.[key] === true);
+         if (age >= 0 && age < 24 * 60 * 60 * 1000 && health.key === healthKey(cached.executablePath) && allPassed) {
             skipBrowserLaunch = true;
-            const mins = Math.round((Date.now() - mtime) / 60000);
+            results.checkSource.browser = 'cached';
+            results.checkSource.mermaid = 'cached';
+            const mins = Math.round(age / 60000);
             checks.push({ name: `Browser functional (cached from ${mins} minutes ago)`, status: true });
             results.checks.browserInstalled = true;
             results.checks.browserLaunch = true;
@@ -124,22 +140,24 @@ export default new Command('doctor')
             results.checks.mermaidRender = true;
             results.checks.pdfGenerate = true;
          }
+        } catch { /* A browser path alone is not proof of a successful health check. */ }
       }
 
       if (skipBrowserLaunch) {
         if (spinner) spinner.stop();
-          console.log('  ' + pc.green('✔') + ' ' + checks[checks.length - 1].name);
+          if (!options.json) console.log('  ' + pc.green('OK') + ' ' + checks[checks.length - 1].name);
       } else {
         if (spinner) spinner = ora({ text: 'Launching browser...', ...oraOptions }).start();
         
         browser = await getBrowser();
+        results.checkSource.browser = 'checked now';
         results.checks.browserInstalled = true;
         checks.push({ name: `Compatible browser found and launched`, status: true });
         results.checks.browserLaunch = true;
         
         if (spinner) {
           spinner.stop();
-          console.log('  ' + pc.green('✔') + ' ' + 'Compatible browser found and launched');
+          if (!options.json) console.log('  ' + pc.green('OK') + ' ' + 'Compatible browser found and launched');
           spinner = ora({ text: 'Rendering HTML...', ...oraOptions }).start();
         }
 
@@ -150,29 +168,44 @@ export default new Command('doctor')
 
         if (spinner) {
           spinner.stop();
-          console.log('  ' + pc.green('✔') + ' ' + 'HTML rendered successfully');
+          if (!options.json) console.log('  ' + pc.green('OK') + ' ' + 'HTML rendered successfully');
           spinner = ora({ text: 'Testing Mermaid rendering...', ...oraOptions }).start();
         }
 
+        results.checkSource.mermaid = 'checked now';
         try {
-          const { getProjectRoot } = await import('../utils/path.js');
           const mermaidPath = path.join(getProjectRoot(), 'assets/mermaid.min.js');
           await page.setContent('<!DOCTYPE html><html><body><div class="mermaid">graph TD;\nA-->B;</div></body></html>');
           await page.addScriptTag({ path: mermaidPath });
-          await page.evaluate(() => (window as unknown as { mermaid: { initialize: (opts: unknown) => void } }).mermaid.initialize({ startOnLoad: true }));
-          await page.evaluate(() => new Promise(r => setTimeout(r, 100)));
+          const validSvg = await page.evaluate(async () => {
+            const mermaid = (window as unknown as { mermaid: {
+              initialize: (opts: unknown) => void;
+              render: (id: string, source: string) => Promise<{ svg: string }>;
+            } }).mermaid;
+            mermaid.initialize({ startOnLoad: false });
+            const { svg } = await mermaid.render('md2pdf-doctor-mermaid', 'graph TD; A-->B;');
+            const document = new DOMParser().parseFromString(svg, 'image/svg+xml');
+            const nodes = [...document.querySelectorAll('.node')];
+            const labels = nodes.map(node => node.textContent?.trim());
+            return nodes.length === 2 && labels.includes('A') && labels.includes('B')
+              && document.querySelectorAll('.edgePaths path').length > 0;
+          });
+          if (!validSvg) throw new Error('Mermaid did not produce a valid SVG');
           results.checks.mermaidRender = true;
+          results.checkSource.mermaid = 'checked now';
           checks.push({ name: 'Mermaid rendering', status: true });
-        } catch {
+        } catch (error) {
           checks.push({ name: 'Mermaid rendering (failed)', status: false });
+          throw new Md2PdfError(Md2PdfErrorCode.ERR_UNKNOWN, 'Mermaid Self-Check Failed',
+            error instanceof Error ? error.message : String(error));
         }
 
         if (spinner) {
           spinner.stop();
           if (results.checks.mermaidRender) {
-            console.log('  ' + pc.green('✔') + ' ' + 'Mermaid diagrams rendering correctly');
+            console.log('  ' + pc.green('OK') + ' ' + 'Mermaid diagrams rendering correctly');
           } else {
-            console.log('  ' + pc.red('✖') + ' ' + 'Mermaid diagram rendering failed');
+            console.log('  ' + pc.red('FAIL') + ' ' + 'Mermaid diagram rendering failed');
           }
           spinner = ora({ text: 'Generating PDF...', ...oraOptions }).start();
         }
@@ -183,7 +216,7 @@ export default new Command('doctor')
         
         if (spinner) {
           spinner.stop();
-          console.log('  ' + pc.green('✔') + ' ' + 'PDF generated successfully');
+          console.log('  ' + pc.green('OK') + ' ' + 'PDF generated successfully');
         }
       }
       
@@ -203,7 +236,7 @@ export default new Command('doctor')
         
         if (spinner) {
           spinner.stop();
-          console.log('  ' + pc.green('✔') + ' ' + 'Filesystem write (tested .md2pdf-doctor-test.pdf in ~/.md2pdf/temp)');
+          console.log('  ' + pc.green('OK') + ' ' + 'Filesystem write (tested .md2pdf-doctor-test.pdf in ~/.md2pdf/temp)');
         }
       } catch (err: unknown) {
         const error = err as Error;
@@ -217,9 +250,22 @@ export default new Command('doctor')
       }
 
 
+      if (!skipBrowserLaunch && !process.env.MD2PDF_BROWSER && Object.values(results.checks).every(value => value)) {
+        const browserPath = readCache()?.executablePath;
+        if (browserPath) {
+          const temporary = `${healthCacheFile}.${randomBytes(8).toString('hex')}.tmp`;
+          try {
+            fs.writeFileSync(temporary, JSON.stringify({ key: healthKey(browserPath), checkedAt: Date.now(), checks: results.checks }), { flag: 'wx', mode: 0o600 });
+            fs.renameSync(temporary, healthCacheFile);
+          } catch {
+            // A cache-write failure must not invalidate checks that actually ran.
+            try { fs.unlinkSync(temporary); } catch { /* already absent */ }
+          }
+        }
+      }
     } catch (e: unknown) {
       if (spinner) spinner.stop();
-          console.log('  ' + pc.red('✖') + ' ' + 'Test failed');
+          if (!options.json) console.log('  ' + pc.red('FAIL') + ' ' + 'Test failed');
       
       mdError = detectBrowserError(e, { platform: process.platform });
       results.errorContext = {
@@ -245,7 +291,7 @@ export default new Command('doctor')
     if (mdError) {
       const rec = getRecommendation(mdError);
       console.log('');
-      console.log(pc.red(`  ✖ Error: ${mdError.title}`));
+      console.log(pc.red(`  FAIL Error: ${mdError.title}`));
       
       const reasonText = mdError.reason.split('\n').map((l: string) => `    ${l}`).join('\n');
       console.log(reasonText);
@@ -283,7 +329,7 @@ export default new Command('doctor')
 
       process.exit(EXIT.ENVIRONMENT_ERROR);
     } else {
-      console.log(`\n  ✔ ${pc.green('Everything is OK!')} Your system is ready to generate PDFs.\n`);
+      console.log(`\n  OK ${pc.green('Everything is OK!')} Your system is ready to generate PDFs.\n`);
       process.exit(EXIT.OK);
     }
   });

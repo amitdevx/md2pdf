@@ -17,7 +17,7 @@ export function detectBrowserError(error: unknown, contextBase: Partial<ErrorCon
   };
 
   // 1. Missing Browser Executable
-  if (fullText.match(/Executable doesn't exist/i) || fullText.match(/playwright install/i)) {
+  if (fullText.match(/Executable doesn't exist|playwright install|spawn .*ENOENT|ENOENT.*(?:chrome|chromium|browser)/i)) {
     return new Md2PdfError(
       Md2PdfErrorCode.ERR_BROWSER_MISSING,
       'Browser Missing',
@@ -43,7 +43,7 @@ export function detectBrowserError(error: unknown, contextBase: Partial<ErrorCon
   }
 
   // 3. Sandbox Issues
-  if (fullText.match(/No usable sandbox/i) || fullText.match(/zygote/i)) {
+  if (fullText.match(/No usable sandbox|zygote|setuid sandbox|Failed to move to new namespace/i)) {
     return new Md2PdfError(
       Md2PdfErrorCode.ERR_SANDBOX,
       'Sandboxing Failed',
@@ -67,7 +67,7 @@ export function detectBrowserError(error: unknown, contextBase: Partial<ErrorCon
   // 5. Permission Denied
   if (fullText.match(/EACCES/i) || fullText.match(/Permission denied/i)) {
     const errObj = error as { syscall?: string; path?: string } | undefined;
-    const isFileWrite = fullText.match(/open|writeFile/i) || (errObj && (errObj.syscall === 'open' || errObj.syscall === 'writeFile' || errObj.path));
+    const isFileWrite = errObj?.syscall === 'writeFile' || Boolean(errObj?.path && contextBase.outputPath && errObj.path === contextBase.outputPath);
     if (isFileWrite) {
       return new Md2PdfError(
         Md2PdfErrorCode.ERR_PERMISSION_DENIED,
@@ -87,7 +87,7 @@ export function detectBrowserError(error: unknown, contextBase: Partial<ErrorCon
   }
 
   // 6. Unsupported Architecture
-  if (fullText.match(/Exec format error/i) || fullText.match(/ELF/i)) {
+  if (fullText.match(/Exec format error|ENOEXEC|bad CPU type in executable|not a valid Win32 application/i) || fullText.match(/ELF/i)) {
     return new Md2PdfError(
       Md2PdfErrorCode.ERR_UNSUPPORTED_ARCH,
       'Unsupported Architecture',

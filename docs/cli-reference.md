@@ -94,6 +94,8 @@ Generates an academic paper with numbered figures and tables, Table of Contents,
 - `--browser <path>`              Path to custom Chromium/Chrome executable
 - `-f, --force`                   Force overwrite of existing PDF files
 - `--dry-run`                     Preview which files would be processed without actually converting them
+
+With `--dry-run --json-errors`, stdout is NDJSON: one JSON object per matched input line, each with `type: "dry-run"`, `input`, and absolute `output`. Parse each line independently; the stream is not one JSON document.
 - `-q, --quiet`                   Suppress all output except errors
 - `-h, --help`                    display help for command
 

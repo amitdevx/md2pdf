@@ -33,7 +33,8 @@ export async function renderMermaidBlocks(
   maxWidth: string = '100%',
   maxHeight: string = 'none',
   sharedMermaidPage?: import('playwright-core').Page,
-  permissive: boolean = false
+  permissive: boolean = false,
+  themeDefaults?: { theme?: MermaidTheme; themeVariables?: Record<string, string> }
 ): Promise<RenderedMermaid[]> {
   if (blocks.length === 0) return [];
 
@@ -51,12 +52,19 @@ export async function renderMermaidBlocks(
       await import('./runtime.js').then(m => m.initializeMermaid(page!));
     }
 
-    const payloads = blocks.map(b => ({
-      id: b.id,
-      source: b.source,
-      theme: getMermaidTheme(md2pdfTheme, b.theme, globalMermaidTheme),
-      line: b.line
-    }));
+    const payloads = blocks.map(b => {
+      const diagramOverride = b.theme && ['default', 'dark', 'base', 'neutral'].includes(b.theme);
+      return {
+        id: b.id,
+        source: b.source,
+        theme: getMermaidTheme(md2pdfTheme, b.theme, globalMermaidTheme || themeDefaults?.theme),
+        themeVariables: {
+          ...(!diagramOverride && !globalMermaidTheme ? themeDefaults?.themeVariables : {}),
+          ...themeVariables,
+        },
+        line: b.line,
+      };
+    });
 
     let evaluatedResults: Array<{ id: string, svg: string | null, error: string | null }> = [];
     
@@ -65,18 +73,19 @@ export async function renderMermaidBlocks(
       try {
       let evaluateTimerId: ReturnType<typeof setTimeout>;
       evaluatedResults = await Promise.race([
-        page.evaluate(async ({ blocks, timeout, themeVariables }) => {
+        page.evaluate(async ({ blocks, timeout }) => {
           const results = [];
           
           // Group blocks by theme to minimize initialize() calls and prevent CSS style accumulation
           const blocksByTheme = new Map<string, typeof blocks>();
           for (const block of blocks) {
-            const theme = block.theme || 'default';
-            if (!blocksByTheme.has(theme)) blocksByTheme.set(theme, []);
-            blocksByTheme.get(theme)!.push(block);
+            const key = JSON.stringify([block.theme, block.themeVariables]);
+            if (!blocksByTheme.has(key)) blocksByTheme.set(key, []);
+            blocksByTheme.get(key)!.push(block);
           }
 
-          for (const [theme, themeBlocks] of blocksByTheme.entries()) {
+          for (const themeBlocks of blocksByTheme.values()) {
+            const { theme, themeVariables } = themeBlocks[0];
             // @ts-expect-error window.mermaid is injected at runtime
             window.mermaid.initialize({ startOnLoad: false, theme, themeVariables: themeVariables || {}, fontFamily: 'Inter, sans-serif', flowchart: { htmlLabels: false } });
             
@@ -105,7 +114,7 @@ export async function renderMermaidBlocks(
             results.push(...themeResults);
           }
           return results;
-        }, { blocks: payloads, timeout: timeoutMs, themeVariables }).finally(() => clearTimeout(evaluateTimerId)),
+        }, { blocks: payloads, timeout: timeoutMs }).finally(() => clearTimeout(evaluateTimerId)),
         new Promise<never>((_, reject) => {
           evaluateTimerId = setTimeout(() => reject(new Error(`page.evaluate hung for ${timeoutMs + 2000}ms`)), timeoutMs + 2000);
         })
@@ -123,7 +132,8 @@ export async function renderMermaidBlocks(
 
     for (let i = 0; i < evaluatedResults.length; i++) {
       const res = evaluatedResults[i];
-      const block = payloads[i];
+      const block = payloads.find(payload => payload.id === res.id);
+      if (!block) throw new Error(`Unknown Mermaid result ID: ${res.id}`);
       const lineInfo = block.line ? ` at line ${block.line}` : '';
       const snippet = block.source.split('\n').slice(0, 5).map(l => `    ${l}`).join('\n');
 
@@ -144,7 +154,9 @@ export async function renderMermaidBlocks(
       let processedSvg = res.svg || '';
       
       if (processedSvg) {
-        if (processedSvg.includes('-error') || processedSvg.includes('class="error-icon"')) {
+        // Keep edge lines from showing through text in printed PDFs.
+        processedSvg = processedSvg.replace(/(<svg\b[^>]*>)/, '$1<style>.edgeLabel rect{opacity:1!important;}</style>');
+        if (/class=["'][^"']*\berror-icon\b[^"']*["']/.test(processedSvg)) {
           const errText = `Mermaid Syntax Error${lineInfo}: Check diagram syntax.\n\n  Diagram snippet:\n${snippet}`;
           if (permissive) {
             warnings.push(`Warning: ${errText}`);

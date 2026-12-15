@@ -248,9 +248,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
     delete hashOptions.sharedMermaidPage;
     cacheHash = computeHash(rawMarkdown, hashOptions);
     if (checkCache(inputPath, cacheHash, outputPath)) {
+      const { readPdfPageCount } = await import('../pdf/page-count.js');
       return {
         outputPath,
-        pageCounts: 0, // Skip page counting for cached hits
+        pageCounts: await readPdfPageCount(outputPath),
         renderTimeMs: Date.now() - startTime,
         warnings: [],
         fromCache: true
@@ -367,7 +368,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
   const maxImgBytes = (options.obsidian?.maxAttachmentSizeMb || 10) * 1024 * 1024;
 
   // 1. Markdown syntax: ![alt](url)
-  processedMarkdown = await asyncReplace(processedMarkdown, /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)(\s+["'][^"']*["'])?\)/g, async (match, alt, url, title) => {
+  processedMarkdown = await asyncReplace(processedMarkdown, /(```[\s\S]*?```|`[^`\n]+`)|!\[([^\]]*)\]\((https?:\/\/[^)\s]+)(\s+["'][^"']*["'])?\)/g, async (match, codeSpan, alt, url, title) => {
+    if (codeSpan) return match;
     const fetchResult = await fetchSafeRemoteImage(url, {
       offline: options.offline,
       maxBytes: maxImgBytes
@@ -382,7 +384,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
   });
 
   // 2. Raw HTML syntax: <img ... src="url" ...>
-  processedMarkdown = await asyncReplace(processedMarkdown, /<img\b([^>]*\bsrc=["'])(https?:\/\/[^"'\s]+)(["'][^>]*)>/gi, async (match, prefix, url, suffix) => {
+  processedMarkdown = await asyncReplace(processedMarkdown, /(```[\s\S]*?```|`[^`\n]+`)|<img\b([^>]*\bsrc=["'])(https?:\/\/[^"'\s]+)(["'][^>]*)>/gi, async (match, codeSpan, prefix, url, suffix) => {
+    if (codeSpan) return match;
     const fetchResult = await fetchSafeRemoteImage(url, {
       offline: options.offline,
       maxBytes: maxImgBytes
@@ -468,7 +471,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
         warnings.push(`Frontmatter 'theme' value "${frontmatter.theme}" is not a valid built-in theme name and was ignored. Use the --theme flag or config file for custom theme paths.`);
       }
     }
-    const themeName = frontmatterTheme || options.theme || 'default';
+    const themeName = (options.explicitCliTheme ? options.theme : frontmatterTheme || options.theme) || 'default';
     let theme = null;
     try {
       theme = await loadTheme(themeName);
@@ -515,6 +518,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
 
     html = await renderHtmlTemplate(finalHtml, title, { 
       cssclass: frontmatter.cssclass,
+      lang: options.metadata?.lang,
       mathEnabled: options.math?.enabled,
       obsidianEnabled: !!options.obsidian,
       theme,
@@ -545,9 +549,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
 
       const { processBeforeRender } = await import('../renderer/pipeline.js');
       const processedHtml = await processBeforeRender(html, browser, mermaidBlocks, warnings, {
-        theme: frontmatterTheme || options.theme,
-        globalMermaidTheme: (theme?.mermaidTheme || frontmatter.mermaid?.theme || options.mermaid?.theme) as import('../plugins/mermaid/theme-map.js').MermaidTheme | undefined,
-        themeVariables: theme?.mermaidThemeVariables,
+        theme: themeName,
+        globalMermaidTheme: (options.mermaid?.explicitCliTheme ? options.mermaid.theme : frontmatter.mermaid?.theme || options.mermaid?.theme) as import('../plugins/mermaid/theme-map.js').MermaidTheme | undefined,
+        themeVariables: options.mermaid?.themeVariables,
+        mermaidDefaults: { theme: theme?.mermaidTheme as import('../plugins/mermaid/theme-map.js').MermaidTheme | undefined, themeVariables: theme?.mermaidThemeVariables },
         timeout: safeTimeout,
         mermaidEnabled: safeEnabled,
         maxWidth: frontmatter.mermaid?.maxWidth || options.mermaid?.maxWidth,
@@ -685,7 +690,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
     await generatePdf({  
       html: finalProcessedHtml, 
       outputPath: stagePath, 
-      format: paper, 
+      format: paper,
+      landscape: options.landscape,
       margin,
       marginTop,
       marginBottom,
@@ -702,11 +708,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
       warnings
     });
     
-    const pageCounts = await injectMetadata(
+    let pageCounts = await injectMetadata(
       stagePath, 
       metadata, 
-      options.outline ? ctx.headings : undefined,
-      options.watermark
+      options.outline ? ctx.headings : undefined
     );
 
     const fsNode = await import('node:fs');
@@ -716,7 +721,13 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
       const pdfBytes = fsNode.readFileSync(stagePath);
       const newPdfBytes = await prependCoverPage(pdfBytes, options.coverPage, options);
       fsNode.writeFileSync(stagePath, newPdfBytes);
-      // We don't recalculate pageCounts here accurately because it's just for stats, but we could
+
+    }
+
+    // Count the final document and watermark every page, including the cover.
+    // Existing outline destinations refer to page objects and survive insertion.
+    if (options.coverPage || options.watermark) {
+      pageCounts = await injectMetadata(stagePath, metadata, undefined, options.watermark);
     }
 
     if (options.password) {
@@ -750,6 +761,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
     } catch {
       // ignore
     }
+    const { Md2PdfError } = await import('../errors/index.js');
+    if (error instanceof Md2PdfError) throw error;
     const { detectBrowserError } = await import('../errors/detect.js');
     throw detectBrowserError(error, { markdownFile: inputPath, outputPath });
   } finally {

@@ -24,8 +24,8 @@ export function getMermaidTheme(
     'default': 'default',
     'github': 'base',
     'obsidian-light': 'default',
-    'obsidian-dark': 'dark',
-    'dracula': 'dark',
+    'obsidian-dark': 'neutral',
+    'dracula': 'base',
     'nord': 'neutral',
     'academic': 'neutral',
   };

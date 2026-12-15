@@ -29,7 +29,7 @@ const result: ConvertResult = await convert(options);
 | `footer` | `boolean \| { template?: string }` | `undefined` | Enables running footers on PDF pages. |
 | `pageBreaks` | `{ h1NewPage?: boolean, hrAsPageBreak?: boolean }` | `undefined` | Configuration for automatic page breaks. |
 | `mermaid` | `object` | `{ enabled: true }` | Configuration for Mermaid diagram rendering (theme, timeout, maxWidth, maxHeight). |
-| `math` | `object` | `{ enabled: true }` | Configuration for KaTeX math rendering (enabled, macros, numbering, strict). |
+| `math` | `object` | `{ enabled: true }` | Configuration for KaTeX math rendering (enabled, macros, and KaTeX strictness). Automatic equation numbering is not implemented; the legacy `numbering` field has no effect. |
 | `captions` | `object` | `undefined` | Automatic figure and table caption numbering configuration. |
 | `obsidian` | `object` | `undefined` | Compatibility options for Obsidian syntax. |
 | `plugins` | `AnyPlugin[]` | `undefined` | Array of custom plugins to extend md2pdf capabilities. |

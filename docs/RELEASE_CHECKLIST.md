@@ -8,7 +8,7 @@ Every item must be checked before `npm publish`.
 ## Phase 1 - Before You Write Code
 
 - [ ] **Open an Issue** titled `v0.X.Y - <what changes>` and list what will change
-- [ ] **Identify which bugs from the audit history are being fixed** (see `AUDIT_HISTORY.md`)
+- [ ] **Identify the bugs being fixed** and record their issue IDs in the release plan
 - [ ] **Check if you are adding a new error path** → if yes, it needs exit code + JSON test
 - [ ] **Check if you are touching `convert.ts` cache logic** → if yes, run Gate 7 manually
 - [ ] **Check if you are adding new files to `dist/` or `assets/`** → if yes, update `package.json` files array
@@ -39,8 +39,8 @@ This runs 8 automated gates. All must pass.
 | 1: Repo Hygiene | Debug files, version match, conflicts | B23, RP01 |
 | 2: Static Analysis | Lint errors, TypeScript errors | all lint regressions |
 | 3: Build Integrity | mermaid.min.js, theme CSS, files array | B07, RP02 |
-| 4: Unit Tests | All 47 vitest tests | general regressions |
-| 5: Exit Code Contract | All 17 exit codes correct | B01, B12, B14, B15, B20, B21, B26 |
+| 4: Unit Tests | Complete current Vitest suite and concurrency benchmark | general regressions |
+| 5: Exit Code Contract | Documented exit behavior | B01, B12, B14, B15, B20, B21, B26 |
 | 6: JSON-errors Contract | All paths valid JSON on stdout | B02, B11, B16 |
 | 7: Cache Ordering | Traversal/browser blocked on warm cache | B20, B21 |
 | 8: Package Integrity | npm pack contents, audit, version unique | B07, B24, RP02 |
@@ -49,9 +49,15 @@ If any gate fails: **fix it first, do not publish**.
 
 ---
 
-## Phase 4 - Manual Spot Checks (5 minutes)
+## Phase 4 - Actual PDF and Consumer Verification
 
-These cannot be automated without a live browser but take under 5 minutes:
+Run these against the packed candidate with a real browser. CI automates the CLI/API checks and retains PDFs, extracted text, metadata and 150-DPI page renders. Open the images for visual approval; a successful command or a nonempty PDF is not enough.
+
+- [ ] Install the exact tarball in a clean consumer and run `npm audit --omit=dev --audit-level=low`
+- [ ] Run `node scripts/verify-packed-consumer.mjs <consumer-directory>` to verify public API exports, lifecycle timing, relative images, embedded/plugin math and plugin transformations
+- [ ] Review `pdf-test-artifacts/`: theme/diagram contrast, table wrapping, headers, pagination and image scaling
+- [ ] Confirm the complete OS/Node matrix passes on the exact release commit; record platform-specific skips
+- [ ] Check `doctor --json` reports fresh, cached and not-tested states accurately
 
 - [ ] `md2pdf init` completes without error on a clean environment
 - [ ] `md2pdf doctor` shows the correct browser path
@@ -59,6 +65,14 @@ These cannot be automated without a live browser but take under 5 minutes:
 - [ ] `md2pdf mermaid.md` produces a PDF with a visible diagram
 - [ ] `md2pdf list-themes` lists all 7 themes
 - [ ] `md2pdf --version` shows the new version number
+
+For the larger performance gate, use `scripts/benchmark-release.py` with separate baseline and candidate CLI entries, a fixed Chromium executable, 100 documents, at least 10 actual pages, and three repetitions. It runs six cohorts (text, Mermaid, math, Obsidian, Markdown and mixed), cold and warm caches, records wall time and peak process-tree memory, validates every PDF and renders every page. Failed PDFs are excluded from successful throughput. Inspect the saved sample page renders before approving results. The Python runner needs PyMuPDF and psutil as non-project audit utilities.
+
+```bash
+python3 scripts/benchmark-release.py --baseline /path/to/baseline/dist/cli/index.js \
+  --candidate /path/to/candidate/dist/cli/index.js --browser /path/to/chromium \
+  --output /path/to/benchmark-evidence --documents 100 --pages 10 --repetitions 3
+```
 
 ---
 
@@ -74,22 +88,27 @@ These cannot be automated without a live browser but take under 5 minutes:
 
 ---
 
-## Phase 6 - Publish
+## Phase 6 - Tag and Publish
 
 ```bash
 # Final check
 npm run build
 bash scripts/pre-publish.sh
 
-# Publish
-npm publish --access public
+# Commit on dev with a Conventional Commit message containing [release-tag]
+# Create the local version tag before pushing dev
+git tag -a v$(node -e "console.log(require('./package.json').version)") -m "md2pdf release"
+git push origin dev
 
-# Tag the release
-git tag v$(node -e "console.log(require('./package.json').version)")
-git push origin --tags
+# CI runs the Linux, Windows, and macOS matrix, then pushes the same version tag
+# from the verified dev commit. Verify the remote tag points to that commit.
+git fetch origin --tags
+git rev-parse origin/dev
+git rev-parse v$(node -e "console.log(require('./package.json').version)")^{}
 
-# Create GitHub Release from the tag
-# Paste the CHANGELOG entry into the release notes
+# Open the dev-to-main pull request. Keep the issue-ID audit file on dev only.
+# After approval, publish the GitHub Release using the external release notes.
+# Publishing the GitHub Release triggers npm and GitHub Packages publication.
 ```
 
 ---

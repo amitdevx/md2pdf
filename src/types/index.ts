@@ -1,6 +1,7 @@
 import type { AnyPlugin } from './plugin.js';
 
 export interface PdfMetadata {
+  lang?: string;
   title?: string;
   author?: string;
   subject?: string;
@@ -33,6 +34,9 @@ export interface ConvertOptions {
   noLinkUnderline?: boolean;
   linkColor?: string;
   theme?: string;
+  /** Internal: theme was explicitly selected by the CLI. */
+  explicitCliTheme?: boolean;
+  landscape?: boolean;
   paper?: 'A4' | 'Letter' | 'Legal' | 'A3';
   margin?: string; // e.g., '20mm'
   marginTop?: string;
@@ -73,6 +77,8 @@ export interface ConvertOptions {
   mermaid?: {
     enabled?: boolean;
     theme?: 'default' | 'dark' | 'base' | 'neutral';
+    explicitCliTheme?: boolean;
+    themeVariables?: Record<string, string>;
     timeout?: number;
     maxWidth?: string;
     maxHeight?: string;

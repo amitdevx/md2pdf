@@ -12,6 +12,7 @@ export async function processBeforeRender(
     theme?: string;
     globalMermaidTheme?: MermaidTheme;
     themeVariables?: Record<string, string>;
+    mermaidDefaults?: { theme?: MermaidTheme; themeVariables?: Record<string, string> };
     timeout?: number;
     mermaidEnabled?: boolean;
     maxWidth?: string;
@@ -22,11 +23,7 @@ export async function processBeforeRender(
     permissiveMermaid?: boolean;
   }
 ): Promise<string> {
-  if (options?.mermaidEnabled === false) {
-    return html;
-  }
-
-  if (mermaidBlocks && mermaidBlocks.length > 0) {
+  if (options?.mermaidEnabled !== false && mermaidBlocks && mermaidBlocks.length > 0) {
     const renderedSvgs = await renderMermaidBlocks(
       browser, 
       mermaidBlocks, 
@@ -38,7 +35,8 @@ export async function processBeforeRender(
       options?.maxWidth,
       options?.maxHeight,
       options?.sharedMermaidPage,
-      options?.permissiveMermaid
+      options?.permissiveMermaid,
+      options?.mermaidDefaults
     );
     html = inlineMermaidSvgs(html, renderedSvgs);
   }

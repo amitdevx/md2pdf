@@ -1,11 +1,10 @@
 import { visit } from 'unist-util-visit';
-import Slugger from 'github-slugger';
+import { slug } from 'github-slugger';
 
 
 
 export default function remarkWikiLinks(options: { resolveLinks?: boolean } = {}) {
   return (tree: any) => {
-    const slugger = new Slugger();
     visit(tree, 'text', (node, index, parent) => {
       if (!parent || typeof index !== 'number') return;
       const text = node.value;
@@ -31,13 +30,13 @@ export default function remarkWikiLinks(options: { resolveLinks?: boolean } = {}
 
 
         if (options.resolveLinks) {
-          const slug = slugger.slug(target);
+          const targetSlug = slug(target);
           newChildren.push({
             type: 'wikiLink',
             data: {
               hName: 'a',
               hProperties: {
-                href: '#' + slug,
+                href: '#' + targetSlug,
                 className: ['wiki-link'],
                 'data-target': target
               }

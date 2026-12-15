@@ -27,7 +27,7 @@ jobs:
       shell: bash
       
     - name: Install Playwright Browsers (for E2E)
-      run: npx playwright install chromium --with-deps
+      run: node node_modules/playwright-core/cli.js install chromium --with-deps
       shell: bash
 
     - name: Pre-Publish Checks

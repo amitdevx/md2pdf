@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 export interface PdfOptions {
   html: string;
   outputPath: string;
+  landscape?: boolean;
   format?: 'A4' | 'Letter' | 'Legal' | 'A3';
   margin?: string;
   marginTop?: string;
@@ -165,6 +166,8 @@ export async function generatePdf(options: PdfOptions): Promise<void> {
       const marginDefault = '20mm';
 
       return await page.pdf({
+        tagged: !!options.renderContext?.headings?.length,
+        landscape: options.landscape,
         format: options.format || 'A4',
         printBackground: true,
         margin: {
@@ -198,6 +201,16 @@ export async function generatePdf(options: PdfOptions): Promise<void> {
       pdfBuffer = await Promise.race([convertLogic(), globalTimeout]);
     } finally {
       clearTimeout(timeoutTimer!);
+    }
+
+    if (options.renderContext?.headings?.length) {
+      const { headingPagesFromTaggedPdf } = await import('./tagged-headings.js');
+      const found = await headingPagesFromTaggedPdf(pdfBuffer);
+      const expected = options.renderContext.headings;
+      if (found.length !== expected.length || found.some((heading, i) => heading.level !== expected[i].level)) {
+        throw new Error(`PDF heading structure mismatch: expected ${expected.length}, found ${found.length}`);
+      }
+      found.forEach((heading, i) => { expected[i].pageIndex = heading.pageIndex; });
     }
 
     if (options.registry && options.renderContext) {
