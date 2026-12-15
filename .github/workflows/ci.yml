@@ -103,7 +103,6 @@ jobs:
 
       - name: Verify PDF text tooling
         run: pdftotext -v
-        shell: bash
 
       - name: Install Playwright Browsers (Linux)
         if: runner.os == 'Linux'
@@ -119,7 +118,6 @@ jobs:
         run: npm run test
         env:
           MD2PDF_TEST_ARTIFACTS: ${{ github.workspace }}/pdf-test-artifacts
-        shell: bash
 
       - name: Render PDF regression evidence
         if: always()
