@@ -90,8 +90,10 @@ describe('PDF Output Regression Suite', () => {
 
   it('supports --no-link-underline flag without corrupting link or document content', async () => {
     const inputPath = path.join(fixturesDir, 'link.md');
+    const baselinePath = path.join(tmpDir, 'link-baseline.pdf');
     const outputPath = path.join(tmpDir, 'link-no-underline.pdf');
 
+    expect(runCli(`"${inputPath}" -o "${baselinePath}"`).status).toBe(0);
     const result = runCli(`"${inputPath}" -o "${outputPath}" --no-link-underline`);
     expect(result.status).toBe(0);
     expect(fs.existsSync(outputPath)).toBe(true);
@@ -101,6 +103,12 @@ describe('PDF Output Regression Suite', () => {
 
     const text = extractPdfText(outputPath);
     expect(text).toContain('Example Link');
+    expect(text).toContain('Decorated Wiki Link');
+    expect(text).toBe(extractPdfText(baselinePath));
+    expect(inspection).toEqual(await inspectPdf(baselinePath));
+    // Ordinary links are undecorated by default. Wiki links exercise actual underline removal.
+    const render = (pdf: string) => execFileSync('pdftoppm', ['-singlefile', '-r', '72', '-gray', pdf]);
+    expect(render(outputPath).equals(render(baselinePath))).toBe(false);
   }, 60000);
 
   it('generates correct A3 paper dimensions (842pt x 1191pt)', async () => {
