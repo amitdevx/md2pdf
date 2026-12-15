@@ -20,7 +20,11 @@ const info = execFileSync('pdfinfo', [...credentials, input], { encoding: 'utf8'
 assert.equal(Number(info.match(/^Pages:\s+(\d+)/m)?.[1]), Number(expectedPages));
 if (password) assert.match(info, /^Encrypted:\s+yes/m);
 const text = execFileSync('pdftotext', [...credentials, '-layout', input, '-'], { encoding: 'utf8' });
-for (const marker of args) assert(text.includes(marker), `Missing PDF text: ${marker}`);
+// Rotated watermark letters appear individually and out of order in layout mode.
+const rawText = execFileSync('pdftotext', [...credentials, '-raw', input, '-'], { encoding: 'utf8' });
+const joinedText = rawText.replace(/\s+/g, '');
+for (const marker of args) assert(text.includes(marker) || joinedText.includes(marker.replace(/\s+/g, '')),
+  `Missing PDF text: ${marker}`);
 if (Number(expectedPages) > 1 && args.length === Number(expectedPages)) {
   const pages = text.split('\f');
   args.forEach((marker, index) => assert(pages[index].includes(marker), `Wrong page order: ${marker}`));
@@ -32,5 +36,6 @@ fs.copyFileSync(input, target);
 const prefix = target.slice(0, -4);
 fs.writeFileSync(`${prefix}.info.txt`, info);
 fs.writeFileSync(`${prefix}.txt`, text);
+fs.writeFileSync(`${prefix}.raw.txt`, rawText);
 execFileSync('pdftoppm', [...credentials, '-png', '-r', '150', target, prefix]);
 console.log(`Verified ${input}: ${expectedPages} pages, expected text, authentication and page order where applicable. Rendered all pages.`);
