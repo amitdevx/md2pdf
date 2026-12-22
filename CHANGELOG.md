@@ -1,4 +1,13 @@
-## [1.0.1] - 2026-12-13
+## [1.1.0] - Unreleased
+
+### Added
+- Added a packaged troubleshooting guide with a reproducible Markdown example, CLI recipes, layout limits and PDF checks for users and automation.
+- Added output checks for natural table and code pagination, whole table labels, explicit dark Mermaid connectors, sequence diagrams, mindmaps and offline placeholders.
+
+### Changed
+- Tables prefer whole words in body cells and use more compact spacing. Tables with seven or more columns use smaller type and padding. Long identifiers and paths can still wrap.
+- Dark Mermaid diagrams use a higher-contrast default connector on white paper. Explicit line colors still take precedence.
+- Unavailable images display a text placeholder with available alt text. Conversion warnings remain available.
 
 ### Fixed
 - Preserved configured document language in the HTML and final PDF language catalog entry.
@@ -18,12 +27,9 @@
 - Rebuilt watched PDFs after ordinary saves, atomic replacement, deletion and recreation, embedded-note edits, and new recursive inputs.
 - Improved long-token table wrapping, short table-header width, and academic code-block alignment.
 - Included the user documentation linked by the README in the npm package.
-- Updated locked development dependencies to versions that pass the repository security audit.
+- Updated the locked parse5 and Vite dependency trees to address security advisories.
 - Kept render plugin hooks active when Mermaid is disabled and clarified which plugin types the conversion pipeline supports.
 - Reduced generated KaTeX declaration output by giving its CSS constant a string type.
-
-### Verification
-- The Linux candidate passed build, typecheck, lint, the full test suite, packed CLI and API smoke tests, and representative PDF inspection for seven themes and custom CSS. Cross-platform CI and performance benchmarks remain release gates.
 
 ## [1.0.0] - 2026-11-19
 

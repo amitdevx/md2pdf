@@ -1,6 +1,6 @@
 {
   "name": "@amitdevx/md2pdf",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "A Markdown-to-PDF CLI and Node.js library with support for Mermaid diagrams, KaTeX math, syntax highlighting, themes, and selected Obsidian features.",
   "type": "module",
   "main": "./dist/index.js",
