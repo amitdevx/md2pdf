@@ -380,7 +380,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
     if (fetchResult.success && fetchResult.dataUri) {
       return `![${alt}](${fetchResult.dataUri}${title ? title : ''})`;
     }
-    return match; // keep original: Chromium's page.route will block it and render as broken icon in PDF
+    return match; // Preserve alt text for the print fallback.
   });
 
   // 2. Raw HTML syntax: <img ... src="url" ...>

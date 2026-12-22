@@ -153,7 +153,10 @@ export async function generatePdf(options: PdfOptions): Promise<void> {
 
           const broken = images.filter(img => img.naturalWidth === 0);
           const brokenSrcs = broken.map(img => img.src || img.getAttribute('src') || 'unknown');
-          broken.forEach(img => { img.src = ''; img.removeAttribute('src'); });
+          for (const image of broken) {
+            const label = image.alt.trim();
+            image.replaceWith(document.createTextNode(label ? '[Image unavailable: ' + label + ']' : '[Image unavailable]'));
+          }
           return brokenSrcs;
         });
 

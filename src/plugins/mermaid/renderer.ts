@@ -54,11 +54,14 @@ export async function renderMermaidBlocks(
 
     const payloads = blocks.map(b => {
       const diagramOverride = b.theme && ['default', 'dark', 'base', 'neutral'].includes(b.theme);
+      const theme = getMermaidTheme(md2pdfTheme, b.theme, globalMermaidTheme || themeDefaults?.theme);
       return {
         id: b.id,
         source: b.source,
-        theme: getMermaidTheme(md2pdfTheme, b.theme, globalMermaidTheme || themeDefaults?.theme),
+        theme,
         themeVariables: {
+          // Mermaid dark assumes a dark canvas, but PDF pages print on white.
+          ...(theme === 'dark' ? { lineColor: '#49566e' } : {}),
           ...(!diagramOverride && !globalMermaidTheme ? themeDefaults?.themeVariables : {}),
           ...themeVariables,
         },

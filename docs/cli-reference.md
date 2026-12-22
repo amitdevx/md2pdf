@@ -1,5 +1,7 @@
 # CLI Reference
 
+Check `md2pdf --help` for the installed version. Run `md2pdf doctor --help` for command-specific options. See [layout limits and troubleshooting](troubleshooting.md) for a reproducible input and how to inspect the result.
+
 ## Basic Usage
 Convert a single markdown file to a PDF:
 `md2pdf input.md --output result.pdf`
@@ -36,6 +38,23 @@ For long-running background service execution, use the dedicated `md2pdf daemon`
 Generates an academic paper with numbered figures and tables, Table of Contents, and outline bookmarks.
 `md2pdf paper.md --output paper.pdf --figure-captions --table-captions --toc --outline`
 
+## Common tasks
+
+Use a fresh output path for each run. Add `--force` only to replace a file you intend to overwrite. Quote paths with spaces.
+
+```sh
+md2pdf "My Report.md" --paper Letter --margin "15mm 18mm" --font-size 11pt --line-height 1.5 -o letter.pdf
+md2pdf report.md --toc --toc-title Contents --toc-depth 3 --toc-page-break --outline -o indexed.pdf
+md2pdf report.md --h1-new-page --hr-page-break --page-numbers bottom-center -o pages.pdf
+md2pdf report.md --theme dracula --mermaid-theme dark --mermaid-timeout 15000 -o diagrams.pdf
+md2pdf report.md --offline --no-cache --verbose -o local.pdf
+md2pdf report.md --split-by-heading 2
+md2pdf intro.md chapter.md --merge -o book.pdf
+md2pdf "notes/*.md" --dry-run --json-errors -o previews/
+```
+
+Use split level 1 for H1 or 2 for H2. Check the reported filenames and open each section. For a predictable merge order, pass explicit filenames. A visible TOC and PDF outline are independent. `--toc-depth` limits entries in the visible TOC. When using `--hr-page-break`, put blank lines around a standalone `---` so Markdown parses it as a horizontal rule.
+
 ## All Available Flags
 - `-V, --version`                 output the current version
 - `-o, --output <output>`         Output PDF file (or directory if multiple inputs)
@@ -54,7 +73,7 @@ Generates an academic paper with numbered figures and tables, Table of Contents,
 - `--figure-captions`             Auto-number figure captions under images
 - `--table-captions`              Auto-number table captions above tables
 - `--paper <format>`              Page format: A4, Letter, Legal, A3 (default: "A4")
-- `--margin <margin>`             Page margin (e.g., 20mm, 1in, 0, or CSS 4-value "10mm 15mm")
+- `--margin <margin>`             Page margin (e.g., 20mm, 1in, 0, or CSS shorthand "10mm 15mm")
 - `--margin-top <margin>`         Top page margin (e.g., 20mm, 1in)
 - `--margin-bottom <margin>`      Bottom page margin (e.g., 20mm, 1in)
 - `--margin-left <margin>`        Left page margin (e.g., 20mm, 1in)
@@ -75,7 +94,7 @@ Generates an academic paper with numbered figures and tables, Table of Contents,
 - `--link-color <color>`          Custom CSS color for hyperlinks
 - `--watch`                       Watch input files for changes and automatically rebuild
 - `--watermark <text>`            Overlay a diagonal vector watermark across the generated PDF natively
-- `--split-by-heading <level>`    Split AST at H1 or H2 boundaries (1 or 2)
+- `--split-by-heading <level>`    Split the document at H1 or H2 headings (1 or 2)
 - `--debug`                       Enable debug diagnostics
 - `--verbose`                     Enable verbose output
 - `--stdin`                       Read markdown from stdin instead of files
@@ -95,9 +114,10 @@ Generates an academic paper with numbered figures and tables, Table of Contents,
 - `-f, --force`                   Force overwrite of existing PDF files
 - `--dry-run`                     Preview which files would be processed without actually converting them
 
-With `--dry-run --json-errors`, stdout is NDJSON: one JSON object per matched input line, each with `type: "dry-run"`, `input`, and absolute `output`. Parse each line independently; the stream is not one JSON document.
 - `-q, --quiet`                   Suppress all output except errors
 - `-h, --help`                    display help for command
+
+With `--dry-run --json-errors`, stdout is NDJSON: one JSON object per matched input line, each with `type: "dry-run"`, `input`, and absolute `output`. Parse each line independently; the stream is not one JSON document.
 
 ## Commands
 - `md2pdf doctor [options]`       Check system health and prerequisites

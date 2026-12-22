@@ -2,6 +2,8 @@
 
 `@amitdevx/md2pdf` is a Markdown-to-PDF CLI and Node.js library with support for Mermaid, math, themes, and Obsidian syntax.
 
+Use Node.js 22 or newer and a compatible Chromium browser. Run `node --version` and `md2pdf --version` when comparing environments. For a local install, run `npx md2pdf` from the project directory in place of `md2pdf`.
+
 ## Installation
 
 ```bash
@@ -38,8 +40,8 @@ md2pdf document.md
 ```
 This will automatically generate `document.pdf` in the same directory.
 
-### Batch Processing (New in v0.5.0)
-You can process multiple files concurrently while sharing a single Chromium instance, keeping memory footprint low and drastically improving speed:
+### Batch processing
+Quote the glob so md2pdf expands it. Set `--concurrency 1` to reduce simultaneous work on a low-memory machine.
 ```bash
 md2pdf "docs/*.md" --output out_dir/
 ```
@@ -51,18 +53,18 @@ md2pdf document.md --output custom-name.pdf
 
 ### Generate Table of Contents
 ```bash
-md2pdf document.md --toc --toc-depth 3
+md2pdf document.md --toc --toc-depth 3 -o contents.pdf
 ```
 
 ### Add Headers and Footers
 ```bash
-md2pdf document.md --header --footer
+md2pdf document.md --header --footer -o running.pdf
 ```
 
 ### Watch Mode
 Watch a document and re-compile automatically on save:
 ```bash
-md2pdf document.md --watch
+md2pdf document.md --watch -o live.pdf
 ```
 
 ### Batch Directory Processing & Merging
@@ -75,7 +77,7 @@ md2pdf docs/ --recursive --merge -o handbook.pdf
 You can pipe markdown directly into `md2pdf` without saving to a file first using the `--stdin` flag.
 ```bash
 echo "# Hello World" | md2pdf --stdin -o output.pdf
-cat some-file.md | md2pdf --stdin
+cat some-file.md | md2pdf --stdin -o piped.pdf
 ```
 
 ## Programmatic API Usage
@@ -100,3 +102,5 @@ main();
 ```
 
 See [api.md](./api.md) for full programmatic API documentation.
+
+See the [CLI examples](cli-reference.md) and [layout and troubleshooting guide](troubleshooting.md) for a sample document, output checks and automation guidance.

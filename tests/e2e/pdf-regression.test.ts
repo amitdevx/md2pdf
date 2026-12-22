@@ -39,9 +39,13 @@ describe('PDF Output Regression Suite', () => {
     const inspection = await inspectPdf(outputPath);
     expect(inspection.pageCount).toBeGreaterThanOrEqual(1);
 
-    const headerWords = pdfWords(outputPath).map(word => word.text);
+    const tableWords = pdfWords(outputPath).map(word => word.text);
     for (const word of ['Test', 'ID', 'Text', 'Check', 'Structural', 'Final', 'Status', 'Marker']) {
-      expect(headerWords, `Short table header remains a complete word: ${word}`).toContain(word);
+      expect(tableWords, `Short table header remains a complete word: ${word}`).toContain(word);
+    }
+
+    for (const word of ['T001', 'Underline', 'Verification', 'Content', 'Password', 'Protected']) {
+      expect(tableWords, 'Body words must fit without splitting').toContain(word);
     }
 
     // Raw extraction keeps each cell together; layout extraction interleaves wrapped cells.
@@ -93,11 +97,49 @@ describe('PDF Output Regression Suite', () => {
     expect(extractPdfText(output)).toContain('COMPLETE_MARKER');
   }, 60000);
 
-  it('prints a visible Dracula Mermaid connector on the white PDF page', async () => {
+  it('keeps short labels whole across natural table and code page breaks', async () => {
+    const input = path.join(tmpDir, 'natural-flow.md');
+    const output = path.join(tmpDir, 'natural-flow.pdf');
+    const labels = ['Browser', 'Mermaid', 'Daemon'];
+    const records = Array.from({ length: 60 }, (_, index) => 'Record' + index.toString().padStart(3, '0'));
+    const rows = records.map((record, index) =>
+      `| ${labels[index % labels.length]} | ${record} — café ©. Review the complete rendering and preserve every cell in order. |`);
+    const lines = records.map(record => record.replace('Record', 'line'));
+    fs.writeFileSync(input, ['| Area | Details |', '|---|---|', ...rows, '', '```text', ...lines, '```'].join('\n'));
+    expect(runCli(`"${input}" -o "${output}"`).status).toBe(0);
+    expect((await inspectPdf(output)).pageCount).toBeGreaterThan(2);
+    const words = pdfWords(output).map(word => word.text);
+    for (const label of [...labels, 'café', '©.']) {
+      expect(words.filter(word => word === label)).toHaveLength(labels.includes(label) ? 20 : 60);
+    }
+    expect(words.filter(word => /^(Record|line)\d+$/.test(word))).toEqual([...records, ...lines]);
+  });
+
+  it('preserves sequence and mindmap labels with nested Mermaid configuration', async () => {
+    const input = path.join(tmpDir, 'diagram-families.md');
+    const config = path.join(tmpDir, 'diagram-config.json');
+    const output = path.join(tmpDir, 'diagram-families.pdf');
+    fs.writeFileSync(config, JSON.stringify({
+      mermaid: { enabled: true, theme: 'base', themeVariables: { lineColor: '#123456' } },
+    }));
+    fs.writeFileSync(input, [
+      '```mermaid', 'sequenceDiagram', 'Client->>Server: page.pdf()', '```', '',
+      '```mermaid', 'mindmap', '  RootNode', '    ChildNode', '```', '', 'AfterDiagrams',
+    ].join('\n'));
+    expect(runCli(`"${input}" --config "${config}" -o "${output}"`).status).toBe(0);
+    const text = extractPdfText(output);
+    for (const label of ['Client', 'Server', 'page.pdf()', 'RootNode', 'ChildNode', 'AfterDiagrams']) {
+      expect(text).toContain(label);
+    }
+    expect(text).not.toMatch(/sequenceDiagram|mindmap|Mermaid Syntax Error/);
+  });
+
+  it('prints visible Mermaid connectors on white, including explicit dark overrides', async () => {
     const input = path.join(fixturesDir, 'mermaid-contrast.md');
-    for (const theme of ['default', 'dracula']) {
+    for (const theme of ['default', 'dracula', 'dark']) {
+      const flags = theme === 'dark' ? '--theme dracula --mermaid-theme dark' : `--theme ${theme}`;
       const output = path.join(tmpDir, `mermaid-contrast-${theme}.pdf`);
-      expect(runCli(`"${input}" --theme ${theme} -o "${output}"`).status).toBe(0);
+      expect(runCli(`"${input}" ${flags} -o "${output}"`).status).toBe(0);
       expect((await inspectPdf(output)).pageCount).toBe(1);
       const words = pdfWords(output);
       const start = words.find(word => word.text === 'Start');

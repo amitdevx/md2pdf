@@ -271,6 +271,7 @@ describe('output acceptance controls', () => {
       for (const output of ['online.pdf', 'offline.pdf']) {
         const text = extractPdfText(path.join(cwd, output));
         expect(text).toContain('NETWORK_BODY_TOKEN');
+        expect(text.includes('[Image unavailable: Real Asset]')).toBe(output === 'offline.pdf');
         expect(text).toContain('?inline');
         expect(text).toContain('?fenced');
       }
