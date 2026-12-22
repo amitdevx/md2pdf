@@ -63,8 +63,31 @@ describe('daemon reliability boundaries', () => {
     }
   });
 
+  it('preserves public conversion codes over HTTP without disclosing private details', async () => {
+    const { formatDaemonError } = await import('../../src/daemon/errors.js');
+    const { submitToDaemon } = await import('../../src/daemon/client.js');
+    let code = '';
+    const server = http.createServer((request, response) => {
+      request.resume();
+      response.writeHead(500, { 'Content-Type': 'application/json' });
+      const failure = formatDaemonError({ code, message: '/private/path' });
+      response.end(JSON.stringify({ success: false, ...failure }));
+    });
+    await new Promise<void>(resolve => server.listen(47231, '127.0.0.1', resolve));
+    try {
+      for (code of ['ERR_PERMISSION_DENIED', 'ERR_SANDBOX', 'ERR_UNSUPPORTED_ARCH', 'ERR_INVALID_ARGUMENT']) {
+        const result = submitToDaemon({ input: 'input.md', output: 'out.pdf' });
+        await expect(result).rejects.toMatchObject({ name: 'Md2PdfError', code });
+        await expect(result).rejects.not.toThrow('/private/path');
+      }
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
   it('filters unrecognized error codes while retaining allowed codes', async () => {
-    const { formatDaemonError } = await import('../../src/daemon/server.js');
+    const { formatDaemonError } = await import('../../src/daemon/errors.js');
     expect(formatDaemonError({ code: 'EACCES', message: '/private/path' })).toEqual({
       code: 'ERR_CONVERSION_FAILED', error: 'Conversion failed due to an error'
     });

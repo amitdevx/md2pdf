@@ -199,17 +199,15 @@ jobs:
           fi
           EXISTING_REF=$(git ls-remote origin "refs/tags/${TAG}" | cut -f1)
           if [ -n "$EXISTING_REF" ]; then
-            git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}"
-            if [ "$(git rev-parse "${TAG}^{}")" = "$GITHUB_SHA" ]; then
+            git fetch --no-tags origin "refs/tags/${TAG}"
+            if [ "$(git rev-parse "FETCH_HEAD^{}")" = "$GITHUB_SHA" ]; then
               echo "Tag ${TAG} already points to this commit."
               exit 0
             fi
+            echo "Tag ${TAG} already points to a different commit. Bump the version before tagging." >&2
+            exit 1
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -f -a "$TAG" -m "md2pdf ${TAG}"
-          if [ -n "$EXISTING_REF" ]; then
-            git push --force-with-lease="refs/tags/${TAG}:${EXISTING_REF}" origin "$TAG"
-          else
-            git push origin "$TAG"
-          fi
+          git tag -a "$TAG" "$GITHUB_SHA" -m "md2pdf ${TAG}"
+          git push origin "refs/tags/${TAG}"

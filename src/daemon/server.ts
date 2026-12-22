@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { convert } from '../core/index.js';
 import type { ConvertOptions } from '../types/index.js';
+import { formatDaemonError } from './errors.js';
 import { generateToken } from './token.js';
 
 const BODY_LIMIT = 1 * 1024 * 1024; // 1 MB - sufficient for all convert options
@@ -37,22 +38,6 @@ function hasForbiddenOrigin(req: http.IncomingMessage): boolean {
   // Allow only explicit opt-in from localhost (should still be blocked, but
   // being conservative: every Origin header from a web context is rejected).
   return true;
-}
-
-export function formatDaemonError(err: unknown): { error: string; code: string } {
-  const safeErrorMessages: Record<string, string> = {
-    ERR_INVALID_INPUT: 'Invalid input file provided',
-    ERR_PATH_TRAVERSAL: 'Path traversal blocked',
-    ERR_FILE_TOO_LARGE: 'Input file exceeds maximum allowed size',
-    ERR_DOCUMENT_TOO_COMPLEX: 'Document structure exceeds complexity limits',
-    ERR_CONFIG_ERROR: 'Invalid configuration or frontmatter format',
-    ERR_INVALID_THEME: 'Requested theme could not be loaded',
-    ERR_BROWSER_MISSING: 'Browser engine unavailable',
-    ERR_CONVERSION_FAILED: 'Conversion failed due to an error'
-  };
-  const proposedCode = err && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code : '';
-  const code = Object.hasOwn(safeErrorMessages, proposedCode) ? proposedCode : 'ERR_CONVERSION_FAILED';
-  return { error: safeErrorMessages[code], code };
 }
 
 export function startDaemon() {

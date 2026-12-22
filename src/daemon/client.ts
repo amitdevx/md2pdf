@@ -1,6 +1,8 @@
 import http from 'node:http';
 import path from 'node:path';
 import type { ConvertOptions, ConvertResult } from '../types/index.js';
+import { Md2PdfError, Md2PdfErrorCode } from '../errors/index.js';
+import { formatDaemonError } from './errors.js';
 import { readToken } from './token.js';
 
 // Security notice: Loopback HTTP client (127.0.0.1) communicates only with the
@@ -82,6 +84,11 @@ export async function submitToDaemon(options: ConvertOptions): Promise<ConvertRe
           const data = JSON.parse(responseBody);
           if (data.success) {
             resolve(data.result);
+          } else if ('code' in data) {
+            const { code, error } = formatDaemonError(data);
+            reject(code === 'ERR_CONVERSION_FAILED'
+              ? new Error(error)
+              : new Md2PdfError(Md2PdfErrorCode[code], 'Daemon conversion failed', error));
           } else {
             reject(new Error(data.error || 'Daemon conversion failed'));
           }
