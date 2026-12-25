@@ -10,6 +10,10 @@
 - Unavailable images display a text placeholder with available alt text. Conversion warnings remain available.
 
 ### Fixed
+- Kept split sections separate when multiple inputs share a filename and output directory.
+- Applied explicit CLI themes before validating document themes in single and batch conversions.
+- Tracked nested Obsidian attachments in fallback folders during cache checks.
+- Restricted PDF renderer file access to the input directory and explicitly configured vault, including resolved symlink targets.
 - Preserved configured document language in the HTML and final PDF language catalog entry.
 - Corrected printed Mermaid connector contrast and kept document palettes separate from explicit diagram/global theme overrides.
 - Applied configured output/split/merge routing, preserved JSON configuration errors, and invalidated image/Markdown-cover dependencies in the cache. Warm batch preflight now hashes the same original source as conversion.

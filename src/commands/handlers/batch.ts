@@ -136,6 +136,7 @@ export async function handleBatch(
     let isDir = false;
     try { if (options.output) isDir = fs.statSync(options.output).isDirectory(); } catch { /* ignore */ }
     
+    const themeOptions = mergeConfig(resolvedConfig, options.profile, cliFlags);
     // 4. Preflight Phase: Calculate Output, Validate Frontmatter, Output Exists, Cache Hash Setup
     for (const rec of records) {
       if (rec.isError) continue;
@@ -204,16 +205,12 @@ export async function handleBatch(
         }
         rec.__preparsed = { data: parsed.data, content: parsed.content };
         
-        const SAFE_THEME_NAME = /^[a-zA-Z0-9_-]+$/;
-        const rawFrontmatterTheme = parsed.data?.theme ? String(parsed.data.theme) : undefined;
-        const safeFrontmatterTheme = rawFrontmatterTheme && SAFE_THEME_NAME.test(rawFrontmatterTheme) ? rawFrontmatterTheme : undefined;
-        const themeName: string = safeFrontmatterTheme || options.theme || 'default';
-        const { loadTheme } = await import('../../themes/loader.js');
-        await loadTheme(themeName);
+        const { loadTheme, resolveThemeName } = await import('../../themes/loader.js');
+        await loadTheme(resolveThemeName(themeOptions, parsed.data?.theme));
       } catch (yamlErr: unknown) {
         const yErr = yamlErr as Error;
         rec.isError = true;
-        rec.code = yErr.message?.includes('Theme Load Error') || yErr.message?.includes('Failed to load theme') ? 'ERR_INVALID_THEME' : 'ERR_CONFIG_ERROR';
+        rec.code = rec.__preparsed ? 'ERR_INVALID_THEME' : 'ERR_CONFIG_ERROR';
         rec.error = `Frontmatter/Theme error: ${yErr.message || String(yamlErr)}`;
         failedCount++;
         hasErrors = true;

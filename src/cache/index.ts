@@ -1,3 +1,5 @@
+import { attachmentCandidates } from '../plugins/obsidian/attachments.js';
+import { localFileResolver } from '../security/local-files.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -87,16 +89,16 @@ export function computeHash(content: string, options: unknown): string {
       hashFile(path.resolve(baseDir, target), false);
     }
     const embedRegex = /!\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
+    let resolveFile: ReturnType<typeof localFileResolver> | undefined;
     for (const match of text.matchAll(embedRegex)) {
+      resolveFile ??= localFileResolver([baseDir, vaultRoot]);
       const name = match[1].trim();
-      const note = path.extname(name) ? name : `${name}.md`;
-      const candidate = path.resolve(baseDir, note);
       const attachmentFolder = typeof opts.obsidian === 'object' && opts.obsidian !== null
         ? (opts.obsidian as { attachmentFolder?: string }).attachmentFolder : undefined;
-      const attachment = attachmentFolder ? path.resolve(vaultRoot, attachmentFolder, name) : undefined;
-      const target = fs.existsSync(candidate) ? candidate
-        : attachment && fs.existsSync(attachment) ? attachment : path.resolve(vaultRoot, note);
-      hashFile(target, target.endsWith('.md'));
+      const names = /\.[a-zA-Z0-9]+$/.test(name) ? [name] : [name, `${name}.md`];
+      const target = names.flatMap(value => attachmentCandidates(value, baseDir, vaultRoot, attachmentFolder))
+        .find(resolveFile);
+      if (target) hashFile(target, /\.md$/i.test(target));
     }
     for (const match of text.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
       if (/^(?:https?:|data:|file:)/i.test(match[1])) continue;

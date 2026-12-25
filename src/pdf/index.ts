@@ -3,8 +3,7 @@ import { Browser, Route, BrowserContext } from 'playwright-core';
 import { getBrowser } from './browser.js';
 import { Md2PdfError, Md2PdfErrorCode } from '../errors/index.js';
 import path from 'node:path';
-import os from 'node:os';
-import fs from 'node:fs';
+import { localFileResolver } from '../security/local-files.js';
 import { fileURLToPath } from 'node:url';
 
 export interface PdfOptions {
@@ -30,20 +29,9 @@ export interface PdfOptions {
   timeout?: number;
 }
 
-function getSandboxDirs(options: PdfOptions): string[] {
-  const dirs: string[] = [];
-  if (options.renderContext?.inputPath) {
-    const inputDir = path.dirname(path.resolve(options.renderContext.inputPath));
-    dirs.push(inputDir);
-    dirs.push(path.dirname(inputDir));
-  } else {
-    dirs.push(process.cwd());
-  }
-  if (options.renderContext?.options?.obsidian?.vaultRoot) {
-    dirs.push(path.resolve(options.renderContext.options.obsidian.vaultRoot));
-  }
-  dirs.push(os.tmpdir());
-  return dirs;
+export function pdfFileResolver(inputPath?: string, vaultRoot?: string) {
+  const inputDir = inputPath ? path.dirname(path.resolve(inputPath)) : process.cwd();
+  return localFileResolver(vaultRoot ? [inputDir, vaultRoot] : [inputDir]);
 }
 
 export function parseCssMargin(marginStr?: string): { top?: string; right?: string; bottom?: string; left?: string } {
@@ -68,9 +56,7 @@ export async function generatePdf(options: PdfOptions): Promise<void> {
   const page = await context.newPage();
 
   // Pre-compute sandbox dirs once (synchronous)
-  const sandboxDirs = getSandboxDirs(options);
-  const resolveSafe = (d: string) => { try { return fs.realpathSync(d); } catch { return d; } };
-  const realSandboxDirs = sandboxDirs.map(resolveSafe);
+  const resolveFile = pdfFileResolver(options.renderContext?.inputPath, options.renderContext?.options?.obsidian?.vaultRoot);
 
   try {
     // Route handler is fully synchronous: no await anywhere.
@@ -96,21 +82,9 @@ export async function generatePdf(options: PdfOptions): Promise<void> {
       // Sandboxed file:// access
       if (url.startsWith('file://')) {
         try {
-          const fileUrl = fileURLToPath(new URL(url));
-          let realFileUrl: string;
-          try {
-            realFileUrl = fs.realpathSync(fileUrl);
-          } catch {
-            return void route.abort('accessdenied');
-          }
-
-          const isAllowed = realSandboxDirs.some(
-            dir => realFileUrl.startsWith(dir) || realFileUrl === dir
-          );
-          if (!isAllowed) {
-            return void route.abort('accessdenied');
-          }
-          return void route.fulfill({ path: fileUrl });
+          const file = resolveFile(fileURLToPath(new URL(url)));
+          if (!file) return void route.abort('accessdenied');
+          return void route.fulfill({ path: file });
         } catch {
           return void route.abort('accessdenied');
         }

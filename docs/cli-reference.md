@@ -53,7 +53,7 @@ md2pdf intro.md chapter.md --merge -o book.pdf
 md2pdf "notes/*.md" --dry-run --json-errors -o previews/
 ```
 
-Use split level 1 for H1 or 2 for H2. Check the reported filenames and open each section. For a predictable merge order, pass explicit filenames. A visible TOC and PDF outline are independent. `--toc-depth` limits entries in the visible TOC. When using `--hr-page-break`, put blank lines around a standalone `---` so Markdown parses it as a horizontal rule.
+Use split level 1 for H1 or 2 for H2. When two inputs named `chapter.md` split into the same directory in one run, the first group uses `chapter-part1.pdf`, `chapter-part2.pdf` and so on. The next group uses `chapter-2-part1.pdf`, `chapter-2-part2.pdf` and so on. Check the reported filenames and open each section. For a predictable merge order, pass explicit filenames. A visible TOC and PDF outline are independent. `--toc-depth` limits entries in the visible TOC. When using `--hr-page-break`, put blank lines around a standalone `---` so Markdown parses it as a horizontal rule.
 
 ## All Available Flags
 - `-V, --version`                 output the current version

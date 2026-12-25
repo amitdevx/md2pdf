@@ -457,21 +457,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
   }
 
   try {
-    const { loadTheme } = await import('../themes/loader.js');
-    // Security: frontmatter.theme is untrusted document content.
-    // Only accept simple built-in names (letters, digits, hyphens, underscores).
-    // Custom paths (containing '/', '.', '\' or '..') must come from config/API (options.theme), not documents.
-    const SAFE_THEME_NAME = /^[a-zA-Z0-9_-]+$/;
-    let frontmatterTheme: string | undefined;
-    if (frontmatter.theme) {
-      if (SAFE_THEME_NAME.test(String(frontmatter.theme))) {
-        frontmatterTheme = String(frontmatter.theme);
-      } else {
-        // Log a warning and ignore the unsafe theme value
-        warnings.push(`Frontmatter 'theme' value "${frontmatter.theme}" is not a valid built-in theme name and was ignored. Use the --theme flag or config file for custom theme paths.`);
-      }
-    }
-    const themeName = (options.explicitCliTheme ? options.theme : frontmatterTheme || options.theme) || 'default';
+    const { loadTheme, resolveThemeName } = await import('../themes/loader.js');
+    const themeName = resolveThemeName(options, frontmatter.theme, warnings);
     let theme = null;
     try {
       theme = await loadTheme(themeName);

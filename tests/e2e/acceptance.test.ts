@@ -31,6 +31,69 @@ async function waitFor(assertion: () => void, timeout = 45000) {
 afterAll(() => { if (!process.env.MD2PDF_TEST_ARTIFACTS) fs.rmSync(root, { recursive: true, force: true }); });
 
 describe('output acceptance controls', () => {
+  it('keeps split groups distinct for identical basenames in a shared directory', async () => {
+    const cwd = fixture('split-collisions');
+    for (const name of ['A', 'B']) {
+      fs.mkdirSync(path.join(cwd, name), { recursive: true });
+      fs.writeFileSync(path.join(cwd, name, 'chapter.md'), `# First\n${name}FIRST\n\n# Last\n${name}LAST`);
+    }
+    const out = path.join(cwd, 'out');
+    fs.mkdirSync(out, { recursive: true });
+    const result = await runCli(['A/chapter.md', 'B/chapter.md', '--split-by-heading', '1', '-o', out, '--no-cache'], { cwd });
+    expect(result.status, result.stderr).toBe(0);
+    expect(fs.readdirSync(out).sort()).toEqual(['chapter-2-part1.pdf', 'chapter-2-part2.pdf', 'chapter-part1.pdf', 'chapter-part2.pdf']);
+    for (const [stem, name] of [['chapter', 'A'], ['chapter-2', 'B']]) {
+      for (const [index, part] of ['FIRST', 'LAST'].entries()) {
+        const text = extractPdfText(path.join(out, `${stem}-part${index + 1}.pdf`));
+        expect(text.match(/[AB](?:FIRST|LAST)/g)).toEqual([name + part]);
+      }
+    }
+  }, 120000);
+
+  it('honors an explicit theme over unknown frontmatter in single and batch preflight', async () => {
+    const cwd = fixture('theme-preflight');
+    for (const name of ['one', 'two']) {
+      fs.writeFileSync(path.join(cwd, name + '.md'), `---\ntheme: unknown-review-theme\n---\n# Review ${name}`);
+    }
+    const invalid = await runCli(['one.md', '--json-errors', '--no-cache'], { cwd });
+    expect(invalid.status).toBe(2);
+    expect(invalid.stdout + invalid.stderr).toContain('ERR_INVALID_THEME');
+    const flags = ['--theme', 'default', '--no-cache', '-o'];
+    const single = await runCli(['one.md', ...flags, 'single.pdf'], { cwd });
+    expect(single.status, single.stderr).toBe(0);
+    const out = path.join(cwd, 'batch');
+    fs.mkdirSync(out, { recursive: true });
+    const batch = await runCli(['one.md', 'two.md', ...flags, out], { cwd });
+    expect(batch.status, batch.stderr).toBe(0);
+    expect(extractPdfText(path.join(cwd, 'single.pdf'))).toContain('Review one');
+    for (const name of ['one', 'two']) expect(extractPdfText(path.join(out, name + '.pdf'))).toContain('Review ' + name);
+    expect(raster(path.join(cwd, 'single.pdf')).equals(raster(path.join(out, 'one.pdf')))).toBe(true);
+  }, 180000);
+
+  it('invalidates cached PDFs when a nested note uses a fallback attachment folder', async () => {
+    const cwd = fixture('nested-attachment');
+    const env = { MD2PDF_HOME: path.join(cwd, 'runtime') };
+    fs.mkdirSync(path.join(cwd, 'notes', 'chapters'), { recursive: true });
+    fs.mkdirSync(path.join(cwd, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, 'main.md'), '# Review\n\n![[notes/chapters/sub]]');
+    fs.writeFileSync(path.join(cwd, 'notes', 'chapters', 'sub.md'), 'EmbeddedMarker\n\n![[logo.svg]]');
+    const render = async (output: string, ...flags: string[]) => {
+      const result = await runCli(['main.md', '--vault-root', cwd, '-o', output, ...flags], { cwd, env });
+      expect(result.status, result.stderr).toBe(0);
+      expect(extractPdfText(path.join(cwd, output))).toContain('EmbeddedMarker');
+      return raster(path.join(cwd, output));
+    };
+    const write = (color: string) => fs.writeFileSync(path.join(cwd, 'assets', 'logo.svg'),
+      `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="${color}"/></svg>`);
+    write('red');
+    const before = await render('before.pdf');
+    expect(before.equals(await render('unchanged.pdf'))).toBe(true);
+    write('blue');
+    const after = await render('after.pdf');
+    expect(before.equals(after)).toBe(false);
+    expect(after.equals(await render('fresh.pdf', '--no-cache'))).toBe(true);
+  }, 180000);
+
   it('writes the configured document language into the actual PDF catalog', async () => {
     const cwd = fixture('metadata-language');
     fs.writeFileSync(path.join(cwd, 'input.md'), '# Language\nLANGUAGE_BODY_TOKEN');

@@ -100,3 +100,15 @@ export function getBuiltInThemes(): string[] {
     return [];
   }
 }
+
+// Only CLI/config may supply custom paths. Documents may select built-in names.
+export function resolveThemeName(options: { theme?: string; explicitCliTheme?: boolean }, value: unknown, warnings?: string[]) {
+  if (value) {
+    if (/^[a-zA-Z0-9_-]+$/.test(String(value))) {
+      if (!options.explicitCliTheme) return String(value);
+    } else {
+      warnings?.push(`Frontmatter 'theme' value "${value}" is not a valid built-in theme name and was ignored. Use the --theme flag or config file for custom theme paths.`);
+    }
+  }
+  return options.theme || 'default';
+}

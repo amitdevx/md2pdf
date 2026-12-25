@@ -1,3 +1,4 @@
+import { pdfFileResolver } from '../../src/pdf/index.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,6 +25,15 @@ describe('local image file boundary', () => {
       expect(fs.realpathSync(path.join(allowed, 'link', 'secret.svg'))).toBe(fs.realpathSync(path.join(sibling, 'secret.svg')));
 
       const input = path.join(allowed, 'input.md');
+      // Exercise the renderer's file route policy separately from Markdown image preprocessing.
+      const resolveFile = pdfFileResolver(input);
+      expect(resolveFile(path.join(allowed, 'safe.svg'))).toBe(fs.realpathSync(path.join(allowed, 'safe.svg')));
+      const secret = path.join(sibling, 'secret.svg');
+      expect(resolveFile(secret)).toBeUndefined();
+      expect(resolveFile(path.join(allowed, '..', 'traversal.svg'))).toBeUndefined();
+      expect(resolveFile(path.join(allowed, 'link', 'secret.svg'))).toBeUndefined();
+      expect(pdfFileResolver(input, sibling)(secret)).toBe(fs.realpathSync(secret));
+
       fs.writeFileSync(input, [
         '![Allowed](safe.svg)',
         '![Sibling](../workspace-evil/secret.svg)',

@@ -312,6 +312,10 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
       cliFlags.__splitOutputs = {};
       finalInputs = [];
       originalPaths = {};
+      // Reserve unsplit destinations too, including names such as chapter-part1.md.
+      const outputKey = (dir: string, name: string) => path.resolve(dir, name).normalize('NFC').toLowerCase();
+      const reserved = new Set(inputs.map(input =>
+        outputKey(options.output || path.dirname(input), path.parse(input).name + '.pdf')));
       
       for (const input of inputs) {
         if (input === '-') { finalInputs.push(input); continue; }
@@ -324,10 +328,17 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
         if (splits.length === 1) {
           finalInputs.push(input);
         } else {
-          const base = path.basename(input, '.md');
+          const dir = options.output || path.dirname(input);
+          const stem = path.parse(input).name;
+          let base = stem;
+          let suffix = 2;
+          while (splits.some((_, i) => reserved.has(outputKey(dir, `${base}-part${i + 1}.pdf`)))) {
+            base = `${stem}-${suffix++}`;
+          }
           splits.forEach((partContent, idx) => {
+            reserved.add(outputKey(dir, `${base}-part${idx + 1}.pdf`));
             const splitPath = path.join(scratchDir!, `${finalInputs.length}-${base}-part${idx + 1}.md`);
-            (cliFlags.__splitOutputs as Record<string, string>)[splitPath] = path.join(options.output || path.dirname(input), `${base}-part${idx + 1}.pdf`);
+            (cliFlags.__splitOutputs as Record<string, string>)[splitPath] = path.join(dir, `${base}-part${idx + 1}.pdf`);
             fs.writeFileSync(splitPath, partContent);
             finalInputs.push(splitPath);
             originalPaths![splitPath] = input;

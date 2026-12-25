@@ -1,6 +1,17 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import mime from 'mime-types';
+import { containsPath } from '../../security/local-files.js';
+
+export function attachmentCandidates(target: string, currentDir: string, vaultRoot: string, attachmentFolder?: string) {
+  const folders = ['assets', 'attachments', 'files', 'Attachments'];
+  if (attachmentFolder) folders.unshift(attachmentFolder);
+  return [
+    path.resolve(currentDir, target),
+    ...folders.map(folder => path.resolve(vaultRoot, folder, target)),
+    path.resolve(vaultRoot, target)
+  ];
+}
 
 export async function resolveAttachmentPath(
   target: string,
@@ -9,44 +20,13 @@ export async function resolveAttachmentPath(
   attachmentFolder?: string
 ): Promise<string | null> {
   const currentDir = path.dirname(currentFilePath);
-  
-  const resolveSafe = async (d: string) => {
-    try { return await fs.realpath(d); } catch { return d; }
-  };
-  const realVaultRoot = await resolveSafe(vaultRoot);
-  const realCurrentDir = await resolveSafe(currentDir);
-  
-  const isSafe = async (p: string) => {
-    const realP = await resolveSafe(p);
-    return realP.startsWith(realVaultRoot + path.sep) || 
-           realP.startsWith(realCurrentDir + path.sep) || 
-           realP === realVaultRoot || 
-           realP === realCurrentDir;
-  };
-
-  // 1. Try exact relative path from current file
-  let candidate = path.resolve(currentDir, target);
-  if (await fileExists(candidate) && await isSafe(candidate)) return candidate;
-
-  // 2. Try configured attachment folder
-  if (attachmentFolder) {
-    candidate = path.resolve(vaultRoot, attachmentFolder, target);
-    if (await fileExists(candidate) && await isSafe(candidate)) return candidate;
+  const roots = await Promise.all([vaultRoot, currentDir].map(dir => fs.realpath(dir).catch(() => undefined)));
+  for (const candidate of attachmentCandidates(target, currentDir, vaultRoot, attachmentFolder)) {
+    try {
+      const real = await fs.realpath(candidate);
+      if (roots.some(root => root && containsPath(root, real)) && (await fs.stat(real)).isFile()) return candidate;
+    } catch { /* Try the next search directory. */ }
   }
-
-  // 3. Try common attachment folder names
-  const commonFolders = ['assets', 'attachments', 'files', 'Attachments'];
-  for (const folder of commonFolders) {
-    candidate = path.resolve(vaultRoot, folder, target);
-    if (await fileExists(candidate) && await isSafe(candidate)) return candidate;
-  }
-
-  // 4. Fallback: Search anywhere in the vault (simulated by checking root, but a full recursive search is expensive)
-  // For now, check vaultRoot root.
-  candidate = path.resolve(vaultRoot, target);
-  if (await fileExists(candidate) && await isSafe(candidate)) return candidate;
-
-  // TODO: Full recursive vault search if needed
   return null;
 }
 
@@ -62,14 +42,5 @@ export async function getBase64DataUri(filePath: string, warnings: string[], max
     return `data:${mimeType};base64,${data.toString('base64')}`;
   } catch {
     return null;
-  }
-}
-
-async function fileExists(p: string): Promise<boolean> {
-  try {
-    const stat = await fs.stat(p);
-    return stat.isFile();
-  } catch {
-    return false;
   }
 }
