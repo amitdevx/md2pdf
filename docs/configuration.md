@@ -49,6 +49,7 @@ export default defineConfig({
   metadata: {
     author: 'Amit Divekar',
     keywords: ['docs', 'notes'],
+    lang: 'en', // HTML language and the final PDF catalog language
   },
 
   obsidian: {
@@ -105,4 +106,6 @@ Configuration settings are merged in the following order (from highest priority 
 4. **Base Configuration File** (`md2pdf.config.ts`, `.md2pdfrc.json`, etc.)
 5. **Default Built-in Options**
 
-This allows you to define common defaults in the configuration file, override them per-file using YAML frontmatter, and override settings via CLI flags. Note that per-document rendering options (such as themes, paper format, and margins) follow this merge order, while invocation-level options like `--output`, `--watch`, and `--merge` operate at the CLI command level.
+The theme follows the complete precedence order above. Frontmatter also supplies document metadata and selected Mermaid settings; it is not a general override for every configuration key. Set paper format and margins through configuration/profiles or explicit CLI flags.
+
+Invocation settings can also come from configuration: `output.filename` or `output.dir`, `splitByHeading`, `watch`, and `merge` (a destination filename). Explicit CLI arguments take precedence. A Markdown cover, image, or embedded note is resolved relative to its documented input or invocation context; keep paths explicit when sharing a configuration.

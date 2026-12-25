@@ -23,7 +23,14 @@ function deepMerge<T extends object>(target: T, source: unknown): T {
         if (!(key in t)) {
           output[key] = sVal;
         } else {
-          output[key] = deepMerge(tVal as object, sVal);
+          // A primitive target cannot be recursively merged. Preserve the
+          // boolean shorthand for feature settings when a profile adds fields.
+          const featureKey = ['mermaid', 'math', 'header', 'footer', 'captions'].includes(key);
+          const targetObject = isObject(tVal) ? tVal
+            : typeof tVal === 'boolean' && featureKey
+              ? { [key === 'captions' ? 'enable' : 'enabled']: tVal }
+              : {};
+          output[key] = deepMerge(targetObject, sVal);
         }
       } else {
         output[key] = sVal;
@@ -138,7 +145,11 @@ export function mergeConfig(
   // Map to ConvertOptions
   return {
     input: cliFlags?.input || '',
+    watch: cliFlags?.watch ?? merged.watch,
+    splitByHeading: cliFlags?.splitByHeading ?? merged.splitByHeading,
+    merge: cliFlags?.merge || merged.merge || (merged.output?.merge ? merged.output.filename || 'merged.pdf' : undefined),
     output: merged.output?.filename || merged.output?.dir || cliFlags?.output || 'output.pdf',
+    landscape: cliFlags?.landscape ?? merged.landscape,
     paper: (merged.paper || 'A4') as ConvertOptions['paper'],
     margin: typeof merged.margin === 'string' ? merged.margin : (merged.margin ? `${merged.margin.top||0} ${merged.margin.right||0} ${merged.margin.bottom||0} ${merged.margin.left||0}` : '20mm'),
     marginTop: cliFlags?.marginTop || (typeof merged.margin === 'object' ? merged.margin.top : undefined),
@@ -160,9 +171,12 @@ export function mergeConfig(
     header: merged.header,
     footer: merged.footer,
     theme: merged.theme || 'default',
+    explicitCliTheme: cliFlags?.theme !== undefined,
     mermaid: {
       enabled: typeof merged.mermaid === 'object' ? (merged.mermaid.enabled !== false) : (merged.mermaid !== false),
-      theme: typeof merged.mermaid === 'object' && merged.mermaid !== null && 'theme' in merged.mermaid ? (merged.mermaid.theme as ConvertOptions['mermaid'] extends { theme?: infer T } ? T : never) : 'default',
+      theme: typeof merged.mermaid === 'object' && merged.mermaid !== null && 'theme' in merged.mermaid ? (merged.mermaid.theme as ConvertOptions['mermaid'] extends { theme?: infer T } ? T : never) : undefined,
+      explicitCliTheme: cliFlags?.mermaidTheme !== undefined,
+      themeVariables: typeof merged.mermaid === 'object' ? merged.mermaid.themeVariables : undefined,
       timeout: typeof merged.mermaid === 'object' ? merged.mermaid.timeout : 30000,
       maxWidth: typeof merged.mermaid === 'object' ? merged.mermaid.maxWidth : undefined,
       maxHeight: typeof merged.mermaid === 'object' ? merged.mermaid.maxHeight : undefined,
@@ -193,7 +207,7 @@ export function mergeConfig(
         : merged.metadata.keywords
     } : undefined,
     plugins: merged.plugins,
-    cache: cliFlags?.cache !== false,
+    cache: cliFlags?.cache !== false && !merged.plugins?.length,
     offline: cliFlags?.offline !== undefined ? cliFlags.offline : (merged.offline ?? false),
     addTitle: cliFlags?.addTitle !== undefined ? cliFlags.addTitle : (merged.addTitle ?? (cliFlags?.title !== undefined)),
     title: cliFlags?.title !== undefined ? cliFlags.title : merged.metadata?.title,

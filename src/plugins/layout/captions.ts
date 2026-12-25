@@ -105,6 +105,20 @@ export default function rehypeCaptions(options?: CaptionsOptions) {
   if (!config.figures && !config.tables) return undefined;
 
   return function transform(tree: Root): void {
+    const makeFigure = (img: Element, link?: Element): Element => {
+      const rawAlt = (img.properties?.alt as string) || '';
+      const altText = cleanCaptionText(rawAlt, config.figLabel, ['fig(?:ure)?\\.?', 'img', 'image']);
+      const caption: Element = {
+        type: 'element', tagName: 'figcaption',
+        properties: { className: ['caption', 'caption-fig'] },
+        children: [
+          { type: 'element', tagName: 'span', properties: { className: ['caption-prefix'] }, children: [{ type: 'text', value: config.figLabel }] },
+          { type: 'text', value: altText ? `: ${altText}` : '.' }
+        ]
+      };
+      return { type: 'element', tagName: 'figure', properties: { className: ['figure', 'figure-fig'] }, children: [link || img, caption] };
+    };
+
     visit(tree, 'element', (node: Element, index, parent) => {
       if (!parent || (parent.type !== 'element' && parent.type !== 'root')) return;
       const parentNode = parent as Element;
@@ -112,51 +126,22 @@ export default function rehypeCaptions(options?: CaptionsOptions) {
       if (pos < 0) return;
       if (node.tagName === 'figure' || parentNode.tagName === 'figure') return;
 
+      if (config.figures && node.tagName === 'img' && parent.type === 'root') {
+        parentNode.children[pos] = makeFigure(node);
+        return;
+      }
+
       // Handle standalone image paragraphs: <p><img ...></p> or <p><a ...><img ...></a></p>
       if (config.figures && node.tagName === 'p') {
+        const meaningful = node.children.filter(c => !(c.type === 'text' && !c.value.trim()));
+        if (meaningful.length > 1 && meaningful.every(c => isElement(c) && c.tagName === 'img')) {
+          parentNode.children.splice(pos, 1, ...meaningful.map(c => makeFigure(c as Element)));
+          return;
+        }
         const standalone = getStandaloneImage(node);
         if (standalone) {
           const { img, link } = standalone;
-          const rawAlt = (img.properties?.alt as string) || '';
-          const altText = cleanCaptionText(rawAlt, config.figLabel, ['fig(?:ure)?\\.?', 'img', 'image']);
-
-          const prefix: Element = {
-            type: 'element',
-            tagName: 'span',
-            properties: { className: ['caption-prefix'] },
-            children: [{ type: 'text', value: config.figLabel } as Text]
-          };
-
-          const captionChildren: ElementContent[] = [prefix];
-          if (altText) {
-            captionChildren.push({
-              type: 'text',
-              value: `: ${altText}`
-            } as Text);
-          } else {
-            captionChildren.push({
-              type: 'text',
-              value: '.'
-            } as Text);
-          }
-
-          const caption: Element = {
-            type: 'element',
-            tagName: 'figcaption',
-            properties: { className: ['caption', 'caption-fig'] },
-            children: captionChildren
-          };
-
-          const contentNode = link || img;
-
-          const figure: Element = {
-            type: 'element',
-            tagName: 'figure',
-            properties: { className: ['figure', 'figure-fig'] },
-            children: [contentNode, caption]
-          };
-
-          Object.assign(node, figure);
+          Object.assign(node, makeFigure(img, link));
           return;
         }
       }

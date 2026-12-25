@@ -124,10 +124,22 @@ table {
 }
 
 table th, table td {
-  padding: 8px 12px;
+  padding: 6px 8px;
   border: 1px solid var(--md2pdf-color-border);
-  word-break: break-word;
-  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* Cap intrinsic widths for unbroken identifiers without splitting ordinary words. */
+table td { max-width: 80ch; }
+
+table:has(tr > :nth-child(7)) { font-size: 90%; }
+table:has(tr > :nth-child(7)) td { max-width: 14ch; }
+table:has(tr > :nth-child(7)) :is(th, td) { padding-inline: 4px; }
+
+table th {
+  min-width: 4ch;
+  max-width: 20ch;
 }
 
 table code {
@@ -366,8 +378,8 @@ export const printCss = `
     max-width: 100% !important;
   }
   table th, table td {
-    word-break: break-word !important;
-    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
   }
   table code {
     word-break: break-all !important;

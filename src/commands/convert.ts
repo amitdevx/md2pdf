@@ -26,6 +26,8 @@ import { handleBatch } from './handlers/batch.js';
 import { getMd2PdfHome } from '../core/home.js';
 import { watchFiles } from '../features/watch.js';
 import { splitMarkdownByHeading } from '../features/split.js';
+import { mergeConfig } from '../config/merge.js';
+import type { Md2PdfConfig } from '../types/config.js';
 
 export async function runConvert(inputsRaw: string[], options: CliOptions) {
   let scratchDirToCleanup: string | undefined;
@@ -130,17 +132,32 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
     process.exit(EXIT.USAGE_ERROR);
   }
 
-  let resolvedConfig = {};
+  let resolvedConfig: Md2PdfConfig = {};
   try {
     const result = await loadConfig(process.cwd(), options.config);
     resolvedConfig = result.config;
   } catch (err: unknown) {
     const cfgErr = err as { title?: string; reason?: string; message?: string };
+    if (options.jsonErrors) {
+      emitJsonErrorAndExit('ERR_CONFIG_ERROR', cfgErr.title || 'Config Error', cfgErr.reason || cfgErr.message || 'Invalid configuration');
+    }
     console.error(pc.red(`\n✖ ${cfgErr.title || 'Config Error'}`));
     console.error(cfgErr.reason || cfgErr.message);
     process.exit(EXIT.USAGE_ERROR);
   }
 
+  const effective = mergeConfig(resolvedConfig, options.profile, options);
+  const profile = options.profile ? resolvedConfig.profiles?.[options.profile] : undefined;
+  options = {
+    ...options,
+    watch: options.watch ?? effective.watch,
+    splitByHeading: options.splitByHeading ?? effective.splitByHeading,
+    merge: options.merge ?? effective.merge,
+    password: options.password ?? effective.password,
+    vaultRoot: options.vaultRoot ?? effective.obsidian?.vaultRoot,
+    output: options.output ?? (resolvedConfig.output || profile?.output ? effective.output
+      : typeof effective.merge === 'string' ? effective.merge : undefined),
+  };
   const cliFlags: Record<string, unknown> = { ...options };
   if (cliFlags.title) {
     cliFlags.addTitle = true;
@@ -193,7 +210,18 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
     }
   }
 
-  const isBatch = inputs.length > 1;
+  const inputSourceDirectory = inputsRaw.some(raw => {
+    const resolved = path.resolve(raw);
+    return fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
+  });
+  const isBatch = inputs.length > 1 || inputSourceDirectory || Boolean(cliFlags.merge);
+  if (cliFlags.merge) {
+    const target = options.output || 'merged.pdf';
+    const directory = target.endsWith('/') || target.endsWith(path.sep) ||
+      (fs.existsSync(target) && fs.statSync(target).isDirectory());
+    options.output = directory ? path.join(target, 'merged.pdf') : target;
+    cliFlags.output = options.output;
+  }
 
   if (isBatch && options.output && !cliFlags.merge) {
     let outputStat: fs.Stats | null = null;
@@ -211,11 +239,6 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
     }
     if (!outputStat && !options.dryRun) {
       fs.mkdirSync(options.output, { recursive: true });
-    }
-  } else if (isBatch && options.output && cliFlags.merge && !options.dryRun) {
-    const outDir = path.dirname(options.output);
-    if (!fs.existsSync(outDir)) {
-      fs.mkdirSync(outDir, { recursive: true });
     }
   } else if (!isBatch && options.output) {
     const outputStat = fs.existsSync(options.output) ? fs.statSync(options.output) : null;
@@ -246,7 +269,7 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
     }
     for (const input of inputs) {
       let out = options.output;
-      if (isBatch && options.output) {
+      if (isBatch && options.output && !cliFlags.merge) {
         out = path.join(options.output, path.basename(input).replace(/\.md$/i, '.pdf'));
       } else if (!out) {
         out = input.replace(/\.md$/i, '.pdf');
@@ -279,15 +302,22 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
   }
 
   const runHandlers = async () => {
+    let scratchDir: string | undefined;
     try {
       let finalInputs = inputs;
     let originalPaths: Record<string, string> | undefined;
 
     if (cliFlags.splitByHeading) {
-      const scratchDir = path.join(getMd2PdfHome(), 'splits');
-      fs.mkdirSync(scratchDir, { recursive: true });
+      const scratchRoot = path.join(getMd2PdfHome(), 'splits');
+      fs.mkdirSync(scratchRoot, { recursive: true });
+      scratchDir = fs.mkdtempSync(path.join(scratchRoot, 'run-'));
+      cliFlags.__splitOutputs = {};
       finalInputs = [];
       originalPaths = {};
+      // Reserve unsplit destinations too, including names such as chapter-part1.md.
+      const outputKey = (dir: string, name: string) => path.resolve(dir, name).normalize('NFC').toLowerCase();
+      const reserved = new Set(inputs.map(input =>
+        outputKey(options.output || path.dirname(input), path.parse(input).name + '.pdf')));
       
       for (const input of inputs) {
         if (input === '-') { finalInputs.push(input); continue; }
@@ -300,9 +330,17 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
         if (splits.length === 1) {
           finalInputs.push(input);
         } else {
-          const base = path.basename(input, '.md');
+          const dir = options.output || path.dirname(input);
+          const stem = path.parse(input).name;
+          let base = stem;
+          let suffix = 2;
+          while (splits.some((_, i) => reserved.has(outputKey(dir, `${base}-part${i + 1}.pdf`)))) {
+            base = `${stem}-${suffix++}`;
+          }
           splits.forEach((partContent, idx) => {
-            const splitPath = path.join(scratchDir, `${base}-part${idx + 1}.md`);
+            reserved.add(outputKey(dir, `${base}-part${idx + 1}.pdf`));
+            const splitPath = path.join(scratchDir!, `${finalInputs.length}-${base}-part${idx + 1}.md`);
+            (cliFlags.__splitOutputs as Record<string, string>)[splitPath] = path.join(dir, `${base}-part${idx + 1}.pdf`);
             fs.writeFileSync(splitPath, partContent);
             finalInputs.push(splitPath);
             originalPaths![splitPath] = input;
@@ -327,8 +365,7 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
         process.exit(EXIT.INTERNAL_BUG);
       }
     } finally {
-      if (cliFlags.splitByHeading) {
-        const scratchDir = path.join(getMd2PdfHome(), 'splits');
+      if (scratchDir) {
         if (fs.existsSync(scratchDir)) {
           fs.rmSync(scratchDir, { recursive: true, force: true });
         }
@@ -339,7 +376,40 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
   if (cliFlags.watch) {
     options.force = true;
     cliFlags.force = true;
-    await watchFiles(inputs, runHandlers);
+    const watchRoots = inputsRaw.map(raw => {
+      const wildcard = raw.search(/[*?[{]/);
+      if (wildcard >= 0) {
+        const prefix = raw.slice(0, wildcard);
+        return path.resolve(prefix.endsWith(path.sep) ? prefix : path.dirname(prefix));
+      }
+      const resolved = path.resolve(raw);
+      return fs.existsSync(resolved) && fs.statSync(resolved).isDirectory() ? resolved : path.dirname(resolved);
+    });
+    if (typeof options.vaultRoot === 'string') watchRoots.push(path.resolve(options.vaultRoot));
+    const rebuild = async () => {
+      let hasInput = false;
+      for (const raw of inputsRaw) {
+        const resolved = path.resolve(raw);
+        if (fs.existsSync(resolved)) {
+          if (fs.statSync(resolved).isFile()) { hasInput = true; break; }
+          if (fs.statSync(resolved).isDirectory()) {
+            for await (const entry of fs.promises.glob(options.recursive ? '**/*.md' : '*.md', { cwd: resolved })) {
+              hasInput = Boolean(entry);
+              break;
+            }
+            if (hasInput) break;
+          }
+        } else if (/[*?[{]/.test(raw)) {
+          for await (const entry of fs.promises.glob(raw, { cwd: process.cwd() })) {
+            hasInput = Boolean(entry);
+            break;
+          }
+          if (hasInput) break;
+        }
+      }
+      if (hasInput) await runConvert(inputsRaw, { ...options, watch: false, force: true });
+    };
+    await watchFiles(inputs, rebuild, watchRoots);
   } else {
     await runHandlers();
   }

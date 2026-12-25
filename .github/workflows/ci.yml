@@ -47,7 +47,8 @@ jobs:
         run: npm run lint
 
   test:
-    name: Test (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    # Match the repository ruleset contexts on the actual OS/Node test jobs.
+    name: build (${{ matrix.os }}, ${{ matrix.node-version }})
     needs: quality
     runs-on: ${{ matrix.os }}
     strategy:
@@ -91,34 +92,56 @@ jobs:
         run: brew install poppler
         shell: bash
 
+      - name: Install Poppler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install poppler --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tool = Get-ChildItem "$env:ChocolateyInstall\lib\poppler" -Filter pdftotext.exe -Recurse | Select-Object -First 1
+          if (-not $tool) { throw 'Poppler installation did not provide pdftotext.exe' }
+          $tool.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Verify PDF text tooling
+        run: pdftotext -v
+
       - name: Install Playwright Browsers (Linux)
         if: runner.os == 'Linux'
-        run: npx playwright install chromium --with-deps
+        run: node node_modules/playwright-core/cli.js install chromium --with-deps
         shell: bash
 
       - name: Install Playwright Browsers (non-Linux)
         if: runner.os != 'Linux'
-        run: npx playwright install chromium
+        run: node node_modules/playwright-core/cli.js install chromium
         shell: bash
 
       - name: Run Test Suite
         run: npm run test
-        shell: bash
+        env:
+          MD2PDF_TEST_ARTIFACTS: ${{ github.workspace }}/pdf-test-artifacts
+
+      - name: Render PDF regression evidence
+        if: always()
+        run: node scripts/render-test-evidence.mjs pdf-test-artifacts
 
       - name: Packed Consumer Verification (Canonical)
         if: matrix.is-canonical
         run: |
+          VERIFY_SCRIPT="$PWD/scripts/verify-cli-pdf.mjs"
+          API_SCRIPT="$PWD/scripts/verify-packed-consumer.mjs"
           TARBALL=$(npm pack --ignore-scripts | tail -n 1)
           CONSUMER_DIR=$(mktemp -d)
           cp "$TARBALL" "$CONSUMER_DIR/"
           pushd "$CONSUMER_DIR"
           npm init -y
           npm install "./$TARBALL"
+          npm audit --omit=dev --audit-level=low
           npx md2pdf --version
           npx md2pdf doctor
           echo "# Canonical Packed Consumer Test" > test.md
           npx md2pdf test.md -o output.pdf --no-cache --force
-          node -e "if (!require('node:fs').existsSync('output.pdf')) process.exit(1);"
+          node "$VERIFY_SCRIPT" output.pdf 1 "Canonical Packed Consumer Test"
+          node "$API_SCRIPT" "$CONSUMER_DIR"
           popd
           rm -rf "$CONSUMER_DIR" "$TARBALL"
         shell: bash
@@ -127,17 +150,24 @@ jobs:
         run: |
           node -e "require('node:fs').writeFileSync('cli_core.md', '# CLI Core Check\n')"
           node dist/cli/index.js cli_core.md -o cli_core.pdf --no-cache --force
-          node -e "if (!require('node:fs').existsSync('cli_core.pdf')) process.exit(1);"
+          node scripts/verify-cli-pdf.mjs cli_core.pdf 1 "CLI Core Check"
 
           node -e "require('node:fs').writeFileSync('cli_pass.md', '# CLI Password & Watermark\n')"
           node dist/cli/index.js cli_pass.md -o cli_pass.pdf --password "secret" --watermark "CONFIDENTIAL" --no-cache --force
-          node -e "if (!require('node:fs').existsSync('cli_pass.pdf')) process.exit(1);"
+          node scripts/verify-cli-pdf.mjs cli_pass.pdf 1 "CLI Password & Watermark" "CONFIDENTIAL" --password secret
 
           node -e "require('node:fs').writeFileSync('chunk1.md', '# Chunk 1\n')"
           node -e "require('node:fs').writeFileSync('chunk2.md', '# Chunk 2\n')"
           node dist/cli/index.js --merge -o cli_merge.pdf chunk1.md chunk2.md --no-cache --force
-          node -e "if (!require('node:fs').existsSync('cli_merge.pdf')) process.exit(1);"
-        shell: bash
+          node scripts/verify-cli-pdf.mjs cli_merge.pdf 2 "Chunk 1" "Chunk 2"
+
+      - name: Upload PDF regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-evidence-${{ matrix.os }}-node-${{ matrix.node-version }}
+          path: pdf-test-artifacts/
+          if-no-files-found: error
 
       - name: Upload Artifact
         if: matrix.is-canonical
@@ -145,3 +175,39 @@ jobs:
         with:
           name: md2pdf-dist-${{ matrix.os }}
           path: dist/
+
+  release-tag:
+    name: Tag verified dev release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[release-tag]')
+    needs: [quality, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create and push version tag
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          REMOTE_HEAD=$(git ls-remote origin refs/heads/dev | cut -f1)
+          if [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
+            echo "This dev run was superseded by ${REMOTE_HEAD}; skipping tag."
+            exit 0
+          fi
+          EXISTING_REF=$(git ls-remote origin "refs/tags/${TAG}" | cut -f1)
+          if [ -n "$EXISTING_REF" ]; then
+            git fetch --no-tags origin "refs/tags/${TAG}"
+            if [ "$(git rev-parse "FETCH_HEAD^{}")" = "$GITHUB_SHA" ]; then
+              echo "Tag ${TAG} already points to this commit."
+              exit 0
+            fi
+            echo "Tag ${TAG} already points to a different commit. Bump the version before tagging." >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "$GITHUB_SHA" -m "md2pdf ${TAG}"
+          git push origin "refs/tags/${TAG}"

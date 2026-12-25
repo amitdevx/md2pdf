@@ -2,15 +2,14 @@ export default {
     name: 'dracula',
     description: 'Dracula dark theme',
     shikiTheme: 'dracula',
-    mermaidTheme: 'dark',
+    mermaidTheme: 'base',
     mermaidThemeVariables: {
-        darkMode: 'true',
-        background: '#282a36',
-        primaryColor: '#ff79c6',
-        secondaryColor: '#bd93f9',
-        tertiaryColor: '#44475a',
+        background: '#ffffff',
+        primaryColor: '#fce8f4',
+        secondaryColor: '#eee7fb',
+        tertiaryColor: '#f1f2f6',
         primaryBorderColor: '#6272a4',
-        primaryTextColor: '#f8f8f2',
-        lineColor: '#f8f8f2',
+        primaryTextColor: '#282a36',
+        lineColor: '#6272a4',
     }
 };

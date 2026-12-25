@@ -1,5 +1,7 @@
 # CLI Reference
 
+Check `md2pdf --help` for the installed version. Run `md2pdf doctor --help` for command-specific options. See [layout limits and troubleshooting](troubleshooting.md) for a reproducible input and how to inspect the result.
+
 ## Basic Usage
 Convert a single markdown file to a PDF:
 `md2pdf input.md --output result.pdf`
@@ -26,6 +28,8 @@ Prepends an image, PDF, or markdown file as a cover page before your main conten
 Processes multiple files and merges them into a single PDF output.
 `md2pdf "chapters/*.md" --output full-book.pdf --merge`
 
+Without `-o`, the destination is `merged.pdf` in the working directory. An output directory receives `merged.pdf`. Existing PDFs beside the Markdown files are left alone. Use `--force` to replace the final destination. Documents marked `publish: false` are excluded. If all inputs are excluded, the merge fails. With `--json-errors`, successful input records point to the same final PDF and report each input’s page count.
+
 ### Watch Mode
 Watches input files for changes and automatically rebuilds the PDF on save.
 `md2pdf draft.md --output live.pdf --watch`
@@ -35,6 +39,23 @@ For long-running background service execution, use the dedicated `md2pdf daemon`
 ### Academic and Technical Documents
 Generates an academic paper with numbered figures and tables, Table of Contents, and outline bookmarks.
 `md2pdf paper.md --output paper.pdf --figure-captions --table-captions --toc --outline`
+
+## Common tasks
+
+Use a fresh output path for each run. Add `--force` only to replace a file you intend to overwrite. Quote paths with spaces.
+
+```sh
+md2pdf "My Report.md" --paper Letter --margin "15mm 18mm" --font-size 11pt --line-height 1.5 -o letter.pdf
+md2pdf report.md --toc --toc-title Contents --toc-depth 3 --toc-page-break --outline -o indexed.pdf
+md2pdf report.md --h1-new-page --hr-page-break --page-numbers bottom-center -o pages.pdf
+md2pdf report.md --theme dracula --mermaid-theme dark --mermaid-timeout 15000 -o diagrams.pdf
+md2pdf report.md --offline --no-cache --verbose -o local.pdf
+md2pdf report.md --split-by-heading 2
+md2pdf intro.md chapter.md --merge -o book.pdf
+md2pdf "notes/*.md" --dry-run --json-errors -o previews/
+```
+
+Use split level 1 for H1 or 2 for H2. When two inputs named `chapter.md` split into the same directory in one run, the first group uses `chapter-part1.pdf`, `chapter-part2.pdf` and so on. The next group uses `chapter-2-part1.pdf`, `chapter-2-part2.pdf` and so on. Check the reported filenames and open each section. For a predictable merge order, pass explicit filenames. A visible TOC and PDF outline are independent. `--toc-depth` limits entries in the visible TOC. When using `--hr-page-break`, put blank lines around a standalone `---` so Markdown parses it as a horizontal rule.
 
 ## All Available Flags
 - `-V, --version`                 output the current version
@@ -54,7 +75,7 @@ Generates an academic paper with numbered figures and tables, Table of Contents,
 - `--figure-captions`             Auto-number figure captions under images
 - `--table-captions`              Auto-number table captions above tables
 - `--paper <format>`              Page format: A4, Letter, Legal, A3 (default: "A4")
-- `--margin <margin>`             Page margin (e.g., 20mm, 1in, 0, or CSS 4-value "10mm 15mm")
+- `--margin <margin>`             Page margin (e.g., 20mm, 1in, 0, or CSS shorthand "10mm 15mm")
 - `--margin-top <margin>`         Top page margin (e.g., 20mm, 1in)
 - `--margin-bottom <margin>`      Bottom page margin (e.g., 20mm, 1in)
 - `--margin-left <margin>`        Left page margin (e.g., 20mm, 1in)
@@ -75,7 +96,7 @@ Generates an academic paper with numbered figures and tables, Table of Contents,
 - `--link-color <color>`          Custom CSS color for hyperlinks
 - `--watch`                       Watch input files for changes and automatically rebuild
 - `--watermark <text>`            Overlay a diagonal vector watermark across the generated PDF natively
-- `--split-by-heading <level>`    Split AST at H1 or H2 boundaries (1 or 2)
+- `--split-by-heading <level>`    Split the document at H1 or H2 headings (1 or 2)
 - `--debug`                       Enable debug diagnostics
 - `--verbose`                     Enable verbose output
 - `--stdin`                       Read markdown from stdin instead of files
@@ -94,8 +115,11 @@ Generates an academic paper with numbered figures and tables, Table of Contents,
 - `--browser <path>`              Path to custom Chromium/Chrome executable
 - `-f, --force`                   Force overwrite of existing PDF files
 - `--dry-run`                     Preview which files would be processed without actually converting them
+
 - `-q, --quiet`                   Suppress all output except errors
 - `-h, --help`                    display help for command
+
+With `--dry-run --json-errors`, stdout is NDJSON: one JSON object per matched input line, each with `type: "dry-run"`, `input`, and absolute `output`. Parse each line independently; the stream is not one JSON document.
 
 ## Commands
 - `md2pdf doctor [options]`       Check system health and prerequisites

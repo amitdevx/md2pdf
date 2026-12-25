@@ -78,6 +78,10 @@ tests/cli/temp*.txt
 tests/fixtures-exit-codes/
 tests/fixtures-json-errors/
 .md2pdf-cache/
+audit/
+audit_tests/
+docs/AUDIT_HISTORY.md
+release_note_*.text
 
 # Extraneous Dirs
 dummy_dir/

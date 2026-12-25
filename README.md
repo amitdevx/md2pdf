@@ -113,6 +113,7 @@ Custom CSS themes can also be provided using `--theme ./custom.css`. See the [Th
 All detailed documentation is organized in the `docs/` directory:
 
 * **[Getting Started](docs/getting-started.md)**: Installation, system prerequisites, and quick start guide.
+* **[Layout limits and troubleshooting](docs/troubleshooting.md)** covers wide tables, diagrams, missing assets, automation and PDF checks.
 * **[CLI Reference](docs/cli-reference.md)**: Command-line flags, options, exit codes, and usage examples.
 * **[API Reference](docs/api.md)**: Node.js programmatic API, options, and TypeScript definitions.
 * **[Configuration](docs/configuration.md)**: Persistent configuration files, global settings, and profiles.

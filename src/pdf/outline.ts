@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFString, PDFRef, PDFDict } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, PDFRef, PDFDict, PDFArray } from 'pdf-lib';
 
 interface Heading {
   level: number;
@@ -27,7 +27,7 @@ export function injectOutline(doc: PDFDocument, headings: Heading[]) {
       heading: h,
       ref: context.register(context.obj({
         Title: PDFString.of(h.title),
-        Dest: PDFString.of(h.id),
+        Dest: context.obj([doc.getPage(Math.max(0, Math.min(h.pageIndex, doc.getPageCount() - 1))).ref, PDFName.of('Fit')]) as PDFArray,
       })),
       children: []
     };

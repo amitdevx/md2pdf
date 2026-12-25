@@ -1,64 +1,15 @@
-# Plugin System Overview
+# Plugins
 
-md2pdf uses a powerful plugin architecture that allows you to extend the core functionality. Plugins can hook into different stages of the rendering pipeline: parsing markdown, manipulating the HTML AST, hooking into the Playwright rendering lifecycle, injecting custom themes, and adding new export formats.
+Conversions with plugins run in the caller’s process even when the daemon is running. This keeps JavaScript functions and their state available. These conversions bypass the PDF cache because a plugin can change its output without changing its name or the document. Use a new output path or `--force` when regenerating an existing CLI output.
 
-## Plugin Types
+md2pdf supports Markdown (remark), HTML (rehype), and render plugins. Pass plugin objects through the `plugins` configuration setting or the public `convert()` API. See [Plugin Authoring](./PLUGIN_AUTHORING.md) for examples.
 
-There are 5 types of plugins:
+| Plugin type | Supported behavior |
+|---|---|
+| `markdown` | Runs in the remark pipeline. |
+| `html` | Runs in the rehype pipeline. |
+| `render` | Runs `beforeRender`, `afterPageLoad`, and `afterPdf` hooks. |
 
-### 1. Markdown Plugin
-Extends the remark (Markdown AST) processing stage.
-Use cases: Custom syntax, preprocessing, custom link behavior.
+The type definitions also contain `theme` and `export` plugin interfaces, but the conversion pipeline does not consume registered theme or export plugins. Do not rely on those interfaces to select a theme or produce another output format. Use a built-in theme or custom CSS for styling; PDF is the supported output format.
 
-### 2. HTML Plugin
-Extends the rehype (HTML AST) processing stage.
-Use cases: Class injection, custom element wrapping, accessibility.
-
-### 3. Render Plugin
-Hooks into the Playwright rendering lifecycle.
-Use cases: Watermarks, PDF encryption, custom fonts, screenshot capture.
-
-### 4. Theme Plugin
-Registers a theme so it can be used by name.
-Use cases: Brand themes, organization-wide themes, distributed via npm.
-
-### 5. Export Plugin
-Adds an alternative output format.
-Use cases: PNG/JPEG rasterization, self-contained HTML, EPUB.
-
-## Registration
-
-Plugins are registered in `md2pdf.config.ts`:
-
-```ts
-import { defineConfig } from '@amitdevx/md2pdf'
-import watermarkPlugin from 'md2pdf-plugin-watermark'
-import myTheme from './my-theme'
-
-export default defineConfig({
-  plugins: [
-    watermarkPlugin({ text: 'CONFIDENTIAL', opacity: 0.1 }),
-
-    // Or inline plugin definition:
-    {
-      type: 'render',
-      name: 'my-render-hook',
-      hooks: {
-        afterPdf: async (pdf, ctx) => {
-          console.log(`Rendered ${ctx.inputPath} - ${pdf.length} bytes`)
-          return pdf
-        }
-      }
-    },
-
-    // Theme plugin:
-    {
-      type: 'theme',
-      name: 'my-brand',
-      theme: myTheme,
-    }
-  ],
-})
-```
-
-For more details on authoring your own plugins, see [PLUGIN_AUTHORING.md](./PLUGIN_AUTHORING.md).
+`setup` runs before conversion and `teardown` runs after conversion. Render hooks have a ten-second timeout. A failing hook aborts that conversion. The `afterPageLoad` hook receives a restricted Playwright page; it cannot navigate, reload, print, close, or install routes.

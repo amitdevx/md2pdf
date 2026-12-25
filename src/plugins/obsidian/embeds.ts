@@ -115,10 +115,16 @@ export async function resolveObsidianEmbeds(
               if (section.startsWith('^')) {
                 // Block reference
                 const blockId = section.substring(1);
-                const blockRegex = new RegExp(`(.*?)\\s*\\^${blockId}\\b`, 's');
-                const blockMatch = noteContent.match(blockRegex);
-                if (blockMatch) {
-                  noteContent = blockMatch[1].trim(); // Rough extraction
+                const escapedId = blockId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const marker = new RegExp(`(?:^|\\s)\\^${escapedId}(?=\\s|$)`);
+                const lines = noteContent.split('\n');
+                const markerLine = lines.findIndex(line => marker.test(line));
+                if (markerLine < 0) {
+                  noteContent = `> [!WARNING] Missing Block\n> Block \`^${blockId}\` not found in \`${target}\`.`;
+                } else {
+                  let start = markerLine;
+                  while (start > 0 && lines[start - 1].trim() && !/^#{1,6}\s/.test(lines[start - 1])) start--;
+                  noteContent = lines.slice(start, markerLine + 1).join('\n').replace(marker, '').trim();
                 }
               } else {
                 // Heading section

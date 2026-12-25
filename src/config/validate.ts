@@ -19,6 +19,17 @@ const headerFooterSchema = z.union([
 ]);
 
 const baseConfigSchema = z.object({
+  offline: z.boolean().optional(),
+  addTitle: z.boolean().optional(),
+  merge: z.string().optional(),
+  watch: z.boolean().optional(),
+  watermark: z.string().optional(),
+  splitByHeading: z.union([z.literal(1), z.literal(2)]).optional(),
+  password: z.string().optional(),
+  coverPage: z.string().optional(),
+  noLinkUnderline: z.boolean().optional(),
+  linkUnderline: z.boolean().optional(),
+  linkColor: z.string().optional(),
   theme: z.string().optional(),
   paper: z.enum(['A4', 'Letter', 'Legal', 'A3']).optional(),
   landscape: z.boolean().optional(),
@@ -85,8 +96,8 @@ const baseConfigSchema = z.object({
   }).optional(),
   outline: z.boolean().optional(),
   fontSize: z.string().optional(),
-  lineHeight: z.number().optional(),
-  pageNumbers: z.string().optional(),
+  lineHeight: z.union([z.string(), z.number()]).optional(),
+  pageNumbers: z.union([z.boolean(), z.enum(['bottom-center', 'bottom-right', 'bottom-left', 'top-center', 'top-right', 'top-left'])]).optional(),
   addDate: z.boolean().optional(),
   addFilename: z.boolean().optional(),
   documentMeta: z.boolean().optional(),

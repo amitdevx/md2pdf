@@ -1,3 +1,5 @@
+import { attachmentCandidates } from '../plugins/obsidian/attachments.js';
+import { localFileResolver } from '../security/local-files.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -60,39 +62,57 @@ export function computeHash(content: string, options: unknown): string {
     } catch { /* ignore */ }
   }
 
-  // ponytail: invalidate cache when local images or embedded notes change
+  // Hash the actual local dependency graph, including nested note embeds and covers.
   const inputDir = typeof opts.input === 'string' && opts.input !== '-' ? path.dirname(path.resolve(opts.input)) : process.cwd();
-
-  const imageRegex = /!\[([^\]]*)\]\((?!https?:\/\/|data:|file:)([^)\s]+)[^)]*\)/g;
-  let imgMatch;
-  while ((imgMatch = imageRegex.exec(content)) !== null) {
+  const vaultRoot = typeof opts.obsidian === 'object' && opts.obsidian !== null
+    && typeof (opts.obsidian as { vaultRoot?: unknown }).vaultRoot === 'string'
+    ? path.resolve((opts.obsidian as { vaultRoot: string }).vaultRoot) : inputDir;
+  const seen = new Set<string>();
+  const hashFile = (candidate: string, recurse: boolean): void => {
+    const resolved = path.resolve(candidate);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    hash.update(resolved);
     try {
-      let rawImgPath = imgMatch[2];
-      try { rawImgPath = decodeURIComponent(rawImgPath); } catch { /* ignore */ }
-      const imgPath = path.resolve(inputDir, rawImgPath);
-      if (fs.existsSync(imgPath)) {
-        const stat = fs.statSync(imgPath);
-        hash.update(`${imgPath}:${stat.size}:${stat.mtimeMs}`);
+      const data = fs.readFileSync(resolved);
+      hash.update(data);
+      if (recurse) scan(data.toString('utf8'), path.dirname(resolved));
+    } catch {
+      hash.update('missing');
+    }
+  };
+  const scan = (text: string, baseDir: string): void => {
+    const imageRegex = /!\[[^\]]*\]\((?!https?:\/\/|data:|file:)([^)\s]+)[^)]*\)/g;
+    for (const match of text.matchAll(imageRegex)) {
+      let target = match[1];
+      try { target = decodeURIComponent(target); } catch { /* preserve raw path */ }
+      hashFile(path.resolve(baseDir, target), false);
+    }
+    const embedRegex = /!\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
+    let resolveFile: ReturnType<typeof localFileResolver> | undefined;
+    for (const match of text.matchAll(embedRegex)) {
+      resolveFile ??= localFileResolver([baseDir, vaultRoot]);
+      const name = match[1].trim();
+      const attachmentFolder = typeof opts.obsidian === 'object' && opts.obsidian !== null
+        ? (opts.obsidian as { attachmentFolder?: string }).attachmentFolder : undefined;
+      const names = /\.[a-zA-Z0-9]+$/.test(name) ? [name] : [name, `${name}.md`];
+      for (const candidate of names.flatMap(value => attachmentCandidates(value, baseDir, vaultRoot, attachmentFolder))) {
+        const real = resolveFile(candidate);
+        if (real) {
+          hashFile(real, /\.md$/i.test(real));
+          break;
+        }
       }
-    } catch { /* ignore */ }
-  }
-
-  const embedRegex = /!\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
-  let embedMatch;
-  const vaultRoot = (typeof opts.obsidian === 'object' && opts.obsidian !== null && 'vaultRoot' in opts.obsidian && typeof (opts.obsidian as { vaultRoot?: unknown }).vaultRoot === 'string') 
-    ? (opts.obsidian as { vaultRoot: string }).vaultRoot 
-    : inputDir;
-  while ((embedMatch = embedRegex.exec(content)) !== null) {
-    try {
-      let noteName = embedMatch[1].trim();
-      if (!noteName.endsWith('.md')) noteName += '.md';
-      const notePath = path.resolve(vaultRoot, noteName);
-      if (fs.existsSync(notePath)) {
-        const stat = fs.statSync(notePath);
-        hash.update(`${notePath}:${stat.size}:${stat.mtimeMs}`);
-      }
-    } catch { /* ignore */ }
-  }
+    }
+    for (const match of text.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+      if (/^(?:https?:|data:|file:)/i.test(match[1])) continue;
+      let target = match[1];
+      try { target = decodeURIComponent(target); } catch { /* keep literal path */ }
+      hashFile(path.resolve(baseDir, target), false);
+    }
+  };
+  scan(content, inputDir);
+  if (typeof opts.coverPage === 'string') hashFile(path.resolve(opts.coverPage), /\.md$/i.test(opts.coverPage));
 
   return hash.digest('hex');
 }

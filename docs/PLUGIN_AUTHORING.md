@@ -18,6 +18,8 @@ import {
 } from '@amitdevx/md2pdf';
 ```
 
+The conversion pipeline currently uses Markdown, HTML, and render plugins. Theme and export plugins can be registered, but conversion does not use them. The examples for those two types below describe the interface only.
+
 ## Plugin Types
 
 ### 1. Markdown Plugin
@@ -77,9 +79,9 @@ export default function watermark(options: { text: string; opacity?: number }) {
 }
 ```
 
-### 4. Theme Plugin
+### 4. Theme Plugin (registration only)
 
-Theme plugins allow you to register custom CSS themes to be used in configuration.
+The registry accepts theme plugins, but conversion does not select registered themes. Use custom CSS for styling until theme registration is connected to conversion.
 
 ```ts
 import { createThemePlugin } from '@amitdevx/md2pdf';
@@ -95,9 +97,9 @@ export const brandTheme = createThemePlugin({
 });
 ```
 
-### 5. Export Plugin
+### 5. Export Plugin (registration only)
 
-Export plugins allow you to define custom exports alongside or instead of PDF (e.g. generating a PNG or HTML file).
+The registry accepts export plugins, but conversion does not invoke them. PDF remains the supported output format.
 
 ```ts
 import { createExportPlugin } from '@amitdevx/md2pdf';
@@ -141,9 +143,9 @@ Plugins can optionally define `setup` and `teardown` hooks.
 
 Starting with `v0.7.1`, the plugin architecture implements strict security and reliability boundaries:
 
-1. **Immutable Context**: The `RenderContext` and `ExportContext` objects passed to plugins are deeply frozen. Plugins can read configuration and metadata, but they cannot maliciously or accidentally mutate `ctx.options` or `ctx.frontmatter`.
-2. **Safe Playwright Proxy**: When a `RenderPlugin` receives the Playwright `Page` object in the `afterPageLoad` hook, it is wrapped in a restrictive proxy. Destructive methods like `page.close()`, `page.goto()`, `page.pdf()`, and `page.evaluateHandle()` are blocked.
-3. **Strict Timeouts**: All asynchronous hooks (`beforeRender`, `afterPageLoad`, `afterPdf`) are bounded by a strict 10,000ms execution timeout. If a plugin hangs or deadlocks, the core engine will catch the timeout, abort the plugin, and automatically evict it from the registry to prevent cascading failures in batch processing.
+1. **Read-only Context**: The render context passed to hooks uses a proxy that rejects property assignment and wraps nested objects. Plugins can read configuration and metadata.
+2. **Restricted Playwright Page**: The `afterPageLoad` hook receives a proxy that blocks `close`, `goto`, `pdf`, `route`, `reload`, and `waitForNavigation`.
+3. **Strict Timeouts**: Render hooks (`beforeRender`, `afterPageLoad`, `afterPdf`) have a 10,000ms timeout. A hook failure aborts the current conversion.
 
 ## Publishing to npm
 

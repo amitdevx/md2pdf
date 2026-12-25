@@ -251,42 +251,34 @@ check_exit_code() {
   fi
 }
 
-# Use locally built CLI
-CLI="node --experimental-vm-modules dist/cli/index.js"
-# Or if packed locally, prefer the actual binary
-if [[ -f "$(npm bin)/md2pdf" ]]; then
-  CLI="$(npm bin)/md2pdf"
-elif command -v md2pdf &>/dev/null; then
-  # Use globally installed version (matches what users run)
-  CLI="md2pdf"
-else
-  CLI="node dist/cli/index.js"
-fi
+# Verify this checkout, never an unrelated globally installed release.
+CLI=(node "$PWD/dist/cli/index.js")
+info "Testing local CLI: ${CLI[*]}"
 
 # USAGE ERRORS → must exit 1
-check_exit_code "no args"             1  $CLI
-check_exit_code "missing file"        1  $CLI /nonexistent.md
+check_exit_code "no args"             1  "${CLI[@]}"
+check_exit_code "missing file"        1  "${CLI[@]}" /nonexistent.md
 EMPTY_TEST_DIR=$(mktemp -d)
-check_exit_code "directory input"     1  $CLI "$EMPTY_TEST_DIR"
+check_exit_code "directory input"     1  "${CLI[@]}" "$EMPTY_TEST_DIR"
 rm -rf "$EMPTY_TEST_DIR"
-check_exit_code "txt extension"       1  $CLI /tmp/test.txt
-check_exit_code "same file"           1  $CLI "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST/basic.md"
-check_exit_code "bad paper"           1  $CLI "$TMPDIR_TEST/basic.md" --paper INVALID
-check_exit_code "bad margin"          1  $CLI "$TMPDIR_TEST/basic.md" --margin 20
-check_exit_code "bad mermaid-theme"   1  $CLI "$TMPDIR_TEST/basic.md" --mermaid-theme notvalid
-check_exit_code "output is dir"       1  $CLI "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST"
-check_exit_code "output dir slash"    1  $CLI "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST"/
-check_exit_code "browser not found"   1  $CLI "$TMPDIR_TEST/basic.md" --browser /fake/browser
+check_exit_code "txt extension"       1  "${CLI[@]}" /tmp/test.txt
+check_exit_code "same file"           1  "${CLI[@]}" "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST/basic.md"
+check_exit_code "bad paper"           1  "${CLI[@]}" "$TMPDIR_TEST/basic.md" --paper INVALID
+check_exit_code "bad margin"          1  "${CLI[@]}" "$TMPDIR_TEST/basic.md" --margin 20
+check_exit_code "bad mermaid-theme"   1  "${CLI[@]}" "$TMPDIR_TEST/basic.md" --mermaid-theme notvalid
+check_exit_code "output is dir"       1  "${CLI[@]}" "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST"
+check_exit_code "output dir slash"    1  "${CLI[@]}" "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST"/
+check_exit_code "browser not found"   1  "${CLI[@]}" "$TMPDIR_TEST/basic.md" --browser /fake/browser
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
   info "Windows detected - skipping /etc traversal and chmod 000 tests (permissions operate differently)"
 else
-  check_exit_code "path traversal /etc"   1  $CLI tests/fixtures/basic.md -o /etc/out.pdf
-  check_exit_code "path traversal /root"  1  $CLI tests/fixtures/basic.md -o /root/out.pdf
+  check_exit_code "path traversal /etc"   1  "${CLI[@]}" tests/fixtures/basic.md -o /etc/out.pdf
+  check_exit_code "path traversal /root"  1  "${CLI[@]}" tests/fixtures/basic.md -o /root/out.pdf
 
   # CHMOD 000 (run only as non-root to get real result)
   if [[ "$(id -u)" -ne 0 ]]; then
     echo "# locked" > "$TMPDIR_TEST/locked.md" && chmod 000 "$TMPDIR_TEST/locked.md"
-    check_exit_code "chmod 000"         2  $CLI "$TMPDIR_TEST/locked.md"
+    check_exit_code "chmod 000"         2  "${CLI[@]}" "$TMPDIR_TEST/locked.md"
     chmod 644 "$TMPDIR_TEST/locked.md"
   else
     warn "Running as root - chmod 000 test skipped (root bypasses file permissions)"
@@ -294,14 +286,14 @@ else
 fi
 
 # RUNTIME ERRORS → must exit 2
-check_exit_code "file too large"      2  $CLI "$TMPDIR_TEST/big.md"
-check_exit_code "invalid theme"       2  $CLI "$TMPDIR_TEST/basic.md" --theme notexists
+check_exit_code "file too large"      2  "${CLI[@]}" "$TMPDIR_TEST/big.md"
+check_exit_code "invalid theme"       2  "${CLI[@]}" "$TMPDIR_TEST/basic.md" --theme notexists
 
 # SKIPS → must exit 0
-check_exit_code "publish false"       0  $CLI "$TMPDIR_TEST/publish-false.md"
+check_exit_code "publish false"       0  "${CLI[@]}" "$TMPDIR_TEST/publish-false.md"
 
 # UTILITY → must exit 0
-check_exit_code "clear-cache"         0  $CLI clear-cache
+check_exit_code "clear-cache"         0  "${CLI[@]}" clear-cache
 
 # =============================================================================
 # GATE 6 - JSON-ERRORS CONTRACT
@@ -365,24 +357,24 @@ PYEOF
   if [[ $? -ne 0 ]]; then FAILURES+=("json-errors: $label"); fi
 }
 
-check_json "missing file"       "false"  "ERR_INVALID_INPUT"         $CLI /nonexistent.md
+check_json "missing file"       "false"  "ERR_INVALID_INPUT"         "${CLI[@]}" /nonexistent.md
 mkdir -p "$TMPDIR_TEST/empty"
-check_json "directory input"    "false"  "ERR_NO_INPUT"         $CLI "$TMPDIR_TEST/empty"
-check_json "wrong extension"    "false"  "ERR_INVALID_INPUT"         $CLI "$TMPDIR_TEST/test.txt"
-check_json "output is dir"      "false"  "ERR_INVALID_INPUT"      $CLI "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST"
-check_json "output dir slash"   "false"  "ERR_INVALID_INPUT"      $CLI "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST/"
+check_json "directory input"    "false"  "ERR_NO_INPUT"         "${CLI[@]}" "$TMPDIR_TEST/empty"
+check_json "wrong extension"    "false"  "ERR_INVALID_INPUT"         "${CLI[@]}" "$TMPDIR_TEST/test.txt"
+check_json "output is dir"      "false"  "ERR_INVALID_INPUT"      "${CLI[@]}" "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST"
+check_json "output dir slash"   "false"  "ERR_INVALID_INPUT"      "${CLI[@]}" "$TMPDIR_TEST/basic.md" -o "$TMPDIR_TEST/"
 
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
   info "Windows detected - skipping /etc traversal JSON tests"
 else
-  check_json "path traversal"     "false"  "ERR_PATH_TRAVERSAL"     $CLI "$TMPDIR_TEST/basic.md" -o /etc/out.pdf
-  check_json "path traversal warm" "false" "ERR_PATH_TRAVERSAL"     $CLI "$TMPDIR_TEST/basic.md" -o /etc/out.pdf
+  check_json "path traversal"     "false"  "ERR_PATH_TRAVERSAL"     "${CLI[@]}" "$TMPDIR_TEST/basic.md" -o /etc/out.pdf
+  check_json "path traversal warm" "false" "ERR_PATH_TRAVERSAL"     "${CLI[@]}" "$TMPDIR_TEST/basic.md" -o /etc/out.pdf
 fi
 
-check_json "browser not found"  "false"  "ERR_INVALID_BROWSER"    $CLI "$TMPDIR_TEST/basic.md" --browser /fake
-check_json "file too large"     "false"  "ERR_FILE_TOO_LARGE"     $CLI "$TMPDIR_TEST/big.md"
-check_json "publish false"      "true"   "none"                   $CLI "$TMPDIR_TEST/publish-false.md"
-check_json "no args"            "false"  "ERR_NO_INPUT"           $CLI
+check_json "browser not found"  "false"  "ERR_INVALID_BROWSER"    "${CLI[@]}" "$TMPDIR_TEST/basic.md" --browser /fake
+check_json "file too large"     "false"  "ERR_FILE_TOO_LARGE"     "${CLI[@]}" "$TMPDIR_TEST/big.md"
+check_json "publish false"      "true"   "none"                   "${CLI[@]}" "$TMPDIR_TEST/publish-false.md"
+check_json "no args"            "false"  "ERR_NO_INPUT"           "${CLI[@]}"
 
 # =============================================================================
 # GATE 7 - CACHE ORDERING (the BUG-20/BUG-21 regression test)
@@ -392,14 +384,14 @@ section "GATE 7: Cache Ordering Invariants"
 CACHE_TMP=$(mktemp -d)
 
 # Warm the cache
-CHROME_PATH="${CHROME_FOR_TEST:-}" $CLI "$TMPDIR_TEST/basic.md" \
+CHROME_PATH="${CHROME_FOR_TEST:-}" "${CLI[@]}" "$TMPDIR_TEST/basic.md" \
   -o "$CACHE_TMP/warm.pdf" > /dev/null 2>&1 || true
 
 # Path traversal must fail even when file is cached (BUG-20 regression)
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
   info "Windows detected - skipping /etc traversal on warm cache (BUG-20 regression test)"
 else
-  CHROME_PATH="${CHROME_FOR_TEST:-}" $CLI "$TMPDIR_TEST/basic.md" \
+  CHROME_PATH="${CHROME_FOR_TEST:-}" "${CLI[@]}" "$TMPDIR_TEST/basic.md" \
     -o /etc/out.pdf > /dev/null 2>&1 || EXIT_TRAVERSAL=$?
   if [[ "${EXIT_TRAVERSAL:-0}" -ne 0 ]]; then
     pass "Path traversal blocked on warm cache (BUG-20 regression)"
@@ -409,7 +401,7 @@ else
 fi
 
 # Invalid browser must fail even when file is cached (BUG-21 regression)
-CHROME_PATH="${CHROME_FOR_TEST:-}" $CLI "$TMPDIR_TEST/basic.md" \
+CHROME_PATH="${CHROME_FOR_TEST:-}" "${CLI[@]}" "$TMPDIR_TEST/basic.md" \
   --browser /nonexistent/browser -o "$CACHE_TMP/browser-test.pdf" > /dev/null 2>&1 || EXIT_BROWSER=$?
 if [[ "${EXIT_BROWSER:-0}" -ne 0 ]]; then
   pass "Invalid browser rejected on warm cache (BUG-21 regression)"

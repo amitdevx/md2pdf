@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { convert } from '../core/index.js';
 import type { ConvertOptions } from '../types/index.js';
+import { formatDaemonError } from './errors.js';
 import { generateToken } from './token.js';
 
 const BODY_LIMIT = 1 * 1024 * 1024; // 1 MB - sufficient for all convert options
@@ -183,20 +184,7 @@ export function startDaemon() {
           res.end(JSON.stringify({ success: true, result }));
         } catch (err: unknown) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
-          const errObj = err as { code?: string };
-          const errorCode = (errObj && typeof errObj.code === 'string') ? errObj.code : 'ERR_CONVERSION_FAILED';
-          const safeErrorMessages: Record<string, string> = {
-            ERR_INVALID_INPUT: 'Invalid input file provided',
-            ERR_PATH_TRAVERSAL: 'Path traversal blocked',
-            ERR_FILE_TOO_LARGE: 'Input file exceeds maximum allowed size',
-            ERR_DOCUMENT_TOO_COMPLEX: 'Document structure exceeds complexity limits',
-            ERR_CONFIG_ERROR: 'Invalid configuration or frontmatter format',
-            ERR_INVALID_THEME: 'Requested theme could not be loaded',
-            ERR_BROWSER_MISSING: 'Browser engine unavailable',
-            ERR_CONVERSION_FAILED: 'Conversion failed due to an error'
-          };
-          const errorMsg = safeErrorMessages[errorCode] || 'Conversion failed';
-          res.end(JSON.stringify({ success: false, error: errorMsg, code: errorCode }));
+          res.end(JSON.stringify({ success: false, ...formatDaemonError(err) }));
         }
       });
       return;

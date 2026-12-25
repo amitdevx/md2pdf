@@ -113,8 +113,8 @@ export async function parseMarkdown(
     await shikiHighlighter.loadLanguage(...(shikiLangs as Parameters<typeof shikiHighlighter.loadLanguage>));
   }
 
-  const markdownPluginNames = options?.registry?.getMarkdownPlugins().map(p => p.name).join(',') || '';
-  const htmlPluginNames = options?.registry?.getHtmlPlugins().map(p => p.name).join(',') || '';
+  // A cached processor captures callbacks and options, even when plugin names are reused.
+  const reusable = !options?.registry?.getMarkdownPlugins().length && !options?.registry?.getHtmlPlugins().length;
 
   // Cache key for the pre-shiki pipeline (no mermaid blocks - those are per-file)
   const cacheKey = JSON.stringify({
@@ -125,12 +125,10 @@ export async function parseMarkdown(
     tocPageBreak: options?.tocPageBreak,
     pageBreaks: options?.pageBreaks,
     captions: options?.captions,
-    obsidian: options?.obsidian,
-    mdPlugins: markdownPluginNames,
-    htmlPlugins: htmlPluginNames
+    obsidian: options?.obsidian
   });
 
-  let baseProcessor = processorCache.get(cacheKey);
+  let baseProcessor = reusable ? processorCache.get(cacheKey) : undefined;
 
   if (baseProcessor) {
     // Move to end for LRU behavior
@@ -193,7 +191,7 @@ export async function parseMarkdown(
     
     const customSchema = {
       ...defaultSchema,
-      tagNames: [...(defaultSchema.tagNames || []), 'span', 'caption', 'figure', 'figcaption'],
+      tagNames: [...(defaultSchema.tagNames || []), 'span', 'mark', 'caption', 'figure', 'figcaption'],
       protocols: {
         ...(defaultSchema.protocols || {}),
         src: ['http', 'https', 'data', 'file', ''],
@@ -201,6 +199,7 @@ export async function parseMarkdown(
       attributes: {
         ...cleanAttributes,
         '*': [...(cleanAttributes['*'] || []), 'className', 'style', 'id'],
+        'code': [...(cleanAttributes.code || []), 'dataMermaidMeta'],
         'a': [...(cleanAttributes.a || []), 'dataTarget', 'dataUnresolved'],
         'div': [...(cleanAttributes.div || []), 'dataType'],
       }
@@ -209,6 +208,14 @@ export async function parseMarkdown(
     proc = proc
       .use(remarkGfm)
       .use(remarkRehype, { allowDangerousHtml: true })
+      .use(() => async (tree: import('hast').Root) => {
+        const { visit } = await import('unist-util-visit');
+        visit(tree, 'element', node => {
+          if (node.tagName === 'code' && typeof node.data?.meta === 'string') {
+            node.properties.dataMermaidMeta = node.data.meta;
+          }
+        });
+      })
       .use(rehypeRaw)
       .use(rehypePageBreaks, options?.pageBreaks)
       .use(rehypeSanitize, customSchema)
@@ -242,7 +249,7 @@ export async function parseMarkdown(
       .use(rehypeExpandDetails);
 
     baseProcessor = proc;
-    processorCache.set(cacheKey, baseProcessor);
+    if (reusable) processorCache.set(cacheKey, baseProcessor);
     if (processorCache.size > 10) {
       const firstKey = processorCache.keys().next().value;
       if (firstKey) processorCache.delete(firstKey);

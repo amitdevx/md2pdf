@@ -1,3 +1,43 @@
+## [1.1.0] - Unreleased
+
+### Added
+- Added a packaged troubleshooting guide with a reproducible Markdown example, CLI recipes, layout limits and PDF checks for users and automation.
+- Added output checks for natural table and code pagination, whole table labels, explicit dark Mermaid connectors, sequence diagrams, mindmaps and offline placeholders.
+
+### Changed
+- Tables prefer whole words in body cells and use more compact spacing. Tables with seven or more columns use smaller type and padding. Long identifiers and paths can still wrap.
+- Dark Mermaid diagrams use a higher-contrast default connector on white paper. Explicit line colors still take precedence.
+- Unavailable images display a text placeholder with available alt text. Conversion warnings remain available.
+
+### Fixed
+- Merges use private intermediate files, preserve adjacent PDFs and apply configured passwords to the completed document.
+- Plugin conversions keep callbacks local and bypass stale cached results. JavaScript configuration files load their default exports.
+- Obsidian attachment reads and cache checks use the validated target when resolving aliases.
+- Kept split sections separate when multiple inputs share a filename and output directory.
+- Applied explicit CLI themes before validating document themes in single and batch conversions.
+- Tracked nested Obsidian attachments in fallback folders during cache checks.
+- Restricted PDF renderer file access to the input directory and explicitly configured vault, including resolved symlink targets.
+- Preserved configured document language in the HTML and final PDF language catalog entry.
+- Corrected printed Mermaid connector contrast and kept document palettes separate from explicit diagram/global theme overrides.
+- Applied configured output/split/merge routing, preserved JSON configuration errors, and invalidated image/Markdown-cover dependencies in the cache. Warm batch preflight now hashes the same original source as conversion.
+- Required a successful doctor health check before reporting cached browser/Mermaid health.
+- Kept bundled math adapters as build dependencies so clean consumer installs use the patched KaTeX runtime without redundant vulnerable adapter dependencies.
+- Kept split PDFs outside temporary directories and prevented batch merge from overwriting an existing destination without `--force`.
+- Rebuilt PDF outlines with valid page destinations, including nested headings in merged documents, and corrected page counts after cover insertion.
+- Applied the documented watermark scope to cover and body pages. Unsupported watermark characters now return a clear invalid-argument error.
+- Preserved configuration options for landscape output, page numbers, password protection, offline mode, Mermaid variables, and disabled feature profiles. Explicit CLI themes now take precedence over frontmatter defaults.
+- Restored highlighted text, untitled callout bodies, consistent wiki-link targets, precise block-reference embeds, and captions for sized and consecutive images.
+- Corrected Mermaid diagram result assignment, per-diagram theme metadata, valid `auth-error` labels, sequence labels containing empty parentheses, and edge-label readability in printed PDFs.
+- Invalidated cached output when nested embeds, local images, or covers change. Cached results now report actual page counts, and fully cached batches avoid browser startup.
+- Recovered browser acquisition after failed launches or disconnections and improved daemon deadlines, interrupted-response handling, path resolution, token storage, and public error-code filtering.
+- Classified missing, inaccessible, incompatible, and sandbox-blocked browser launches with distinct errors.
+- Rebuilt watched PDFs after ordinary saves, atomic replacement, deletion and recreation, embedded-note edits, and new recursive inputs.
+- Improved long-token table wrapping, short table-header width, and academic code-block alignment.
+- Included the user documentation linked by the README in the npm package.
+- Updated the locked parse5 and Vite dependency trees to address security advisories.
+- Kept render plugin hooks active when Mermaid is disabled and clarified which plugin types the conversion pipeline supports.
+- Reduced generated KaTeX declaration output by giving its CSS constant a string type.
+
 ## [1.0.0] - 2026-11-19
 
 ### Breaking Changes

@@ -1,7 +1,26 @@
+import { parseMarkdown } from '../../src/parser/index.js';
 import { describe, it, expect } from 'vitest';
 import { PluginRegistry } from '../../src/plugins/registry';
+import { processBeforeRender } from '../../src/renderer/pipeline';
+import { convert } from '../../src/core/index.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 describe('PluginRegistry', () => {
+  it('uses the current Markdown plugin implementation when names are reused', async () => {
+    for (const marker of ['FirstImplementation', 'SecondImplementation']) {
+      const registry = new PluginRegistry();
+      registry.register({
+        name: 'same-name', type: 'markdown',
+        plugin: () => (tree: import('mdast').Root) => {
+          tree.children.push({ type: 'paragraph', children: [{ type: 'text', value: marker }] });
+        }
+      });
+      expect((await parseMarkdown('# Input', { registry })).html).toContain(marker);
+    }
+  });
+
   it('should correctly register and retrieve built-in plugins before user plugins', () => {
     const registry = new PluginRegistry();
     
@@ -108,4 +127,64 @@ describe('PluginRegistry', () => {
     await registry.executeBeforeRender('html', { logger: { error: () => {} } } as any);
     expect(executed).toBe(true);
   });
+
+  it('runs render hooks when Mermaid is disabled', async () => {
+    const registry = new PluginRegistry();
+    registry.register({
+      type: 'render', name: 'append-marker',
+      hooks: { beforeRender: html => `${html}<p>plugin marker</p>` }
+    });
+    const html = await processBeforeRender('<p>source</p>', {} as never, [], [], {
+      mermaidEnabled: false,
+      registry,
+      ctx: { logger: { error: () => {} } } as never
+    });
+    expect(html).toContain('plugin marker');
+  });
+
+  it('runs supported plugin types through conversion', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'md2pdf-plugin-audit-'));
+    const input = path.join(dir, 'input.md');
+    const output = path.join(dir, 'output.pdf');
+    const calls: string[] = [];
+    fs.writeFileSync(input, '# Plugin test\n');
+    try {
+      const result = await convert({
+        input, output, cache: false, mermaid: { enabled: false },
+        plugins: [
+          {
+            type: 'markdown', name: 'markdown-marker',
+            plugin: () => (tree: any) => {
+              calls.push('markdown');
+              tree.children.push({ type: 'paragraph', children: [{ type: 'text', value: 'markdown marker' }] });
+            }
+          },
+          {
+            type: 'html', name: 'html-marker',
+            plugin: () => (tree: any) => {
+              calls.push('html');
+              tree.children.push({ type: 'element', tagName: 'p', properties: {}, children: [{ type: 'text', value: 'html marker' }] });
+            }
+          },
+          {
+            type: 'render', name: 'render-marker',
+            setup: () => { calls.push('setup'); },
+            teardown: () => { calls.push('teardown'); },
+            hooks: {
+              beforeRender: html => { calls.push('beforeRender'); return `${html}<p>render marker</p>`; },
+              afterPageLoad: async page => { calls.push('afterPageLoad'); await page.evaluate(() => document.body.setAttribute('data-plugin-page', 'yes')); },
+              afterPdf: pdf => { calls.push('afterPdf'); return pdf; }
+            }
+          }
+        ]
+      });
+      expect(result.html).toContain('markdown marker');
+      expect(result.html).toContain('html marker');
+      expect(calls).toEqual(['setup', 'markdown', 'html', 'beforeRender', 'afterPageLoad', 'afterPdf', 'teardown']);
+      expect(result.pageCounts).toBeGreaterThan(0);
+      expect(fs.statSync(output).size).toBeGreaterThan(100);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120000);
 });

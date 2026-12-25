@@ -7,6 +7,20 @@ import fs from 'node:fs';
 describe('Cache Module', () => {
   const tempDir = path.join(os.tmpdir(), 'md2pdf-cache-test');
 
+  it('invalidates Obsidian images, HTML images and assets referenced by a Markdown cover', () => {
+    const input = path.join(tempDir, 'input.md');
+    const cover = path.join(tempDir, 'cover.md');
+    const asset = path.join(tempDir, 'asset.svg');
+    const options = { input, coverPage: cover };
+    for (const source of ['![[asset.svg]]', '<img src="asset.svg">', '# Body']) {
+      fs.writeFileSync(cover, source === '# Body' ? '![Cover Image](asset.svg)' : '# Cover');
+      fs.writeFileSync(asset, '<svg>old</svg>');
+      const before = computeHash(source, options);
+      fs.writeFileSync(asset, '<svg>new</svg>');
+      expect(computeHash(source, options), source).not.toBe(before);
+    }
+  });
+
   beforeEach(() => {
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });
@@ -20,24 +34,22 @@ describe('Cache Module', () => {
     vi.unstubAllEnvs();
   });
 
-  it('should compute the same hash for case-insensitive paths on Windows (CP-03)', () => {
-    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
-    
-    // Mock win32 platform
-    Object.defineProperty(process, 'platform', { value: 'win32' });
-    checkCache('C:\\MyDocs\\File.md', 'hash123', 'out.pdf');
-    checkCache('c:\\mydocs\\file.md', 'hash123', 'out.pdf');
-    
-    // Restore platform
-    if (originalPlatform) {
-      Object.defineProperty(process, 'platform', originalPlatform);
+  it('retrieves a cached file across path case changes on Windows', () => {
+    const input = path.join(tempDir, 'Case.md');
+    const source = path.join(tempDir, 'source.pdf');
+    const target = path.join(tempDir, 'target.pdf');
+    fs.writeFileSync(source, 'cache marker');
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      updateCache(input, 'hash123', source);
+      expect(checkCache(path.join(tempDir, 'case.md'), 'hash123', target)).toBe(true);
+      expect(fs.readFileSync(target, 'utf8')).toBe('cache marker');
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
     }
-    
-    // We just want to ensure it doesn't crash and normalizes properly internally
-    // Unfortunately we can't easily assert the exact hash generated inside checkCache 
-    // without reading the filesystem. Let's write to cache and check existence.
   });
-  
+
   it('should include plugin names in processor cache hash (H-04)', () => {
     // computeHash should hash the plugins array
     const h1 = computeHash('content', { plugins: [{ name: 'plugin-a' }] });

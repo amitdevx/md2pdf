@@ -118,14 +118,9 @@ export async function handleSingle(
       }
 
       if (!earlyError && parsed) {
-        // Security: only accept built-in names from frontmatter (alphanumeric, hyphens, underscores).
-        // Custom paths must come from config/flags, not document content.
-        const SAFE_THEME_NAME = /^[a-zA-Z0-9_-]+$/;
-        const rawFrontmatterTheme = parsed.data?.theme ? String(parsed.data.theme) : undefined;
-        const safeFrontmatterTheme = rawFrontmatterTheme && SAFE_THEME_NAME.test(rawFrontmatterTheme) ? rawFrontmatterTheme : undefined;
-        const themeName: string = safeFrontmatterTheme || options.theme || 'default';
+        const { loadTheme, resolveThemeName } = await import('../../themes/loader.js');
+        const themeName = resolveThemeName(convertOptions, parsed.data?.theme);
         try {
-          const { loadTheme } = await import('../../themes/loader.js');
           await loadTheme(themeName);
         } catch (themeErr: unknown) {
           const tErr = themeErr as Error;
@@ -156,8 +151,10 @@ export async function handleSingle(
       if (rawContent) {
         const fileHash = computeHash(rawContent, convertOptions);
         if (checkCache(input, fileHash, output)) {
+          const { readPdfPageCount } = await import('../../pdf/page-count.js');
+          const pages = await readPdfPageCount(output);
           if (options.jsonErrors) {
-            jsonOut({ success: true, results: [{ input, output, status: 'success', pages: 0, timeMs: 0, warnings: [] }] });
+            jsonOut({ success: true, results: [{ input, output, status: 'success', pages, timeMs: 0, warnings: [] }] });
           } else if (!options.quiet) {
             console.log(pc.green(`✔ ${path.basename(output)} (cached)`));
           }
@@ -231,7 +228,7 @@ export async function handleSingle(
     
     // Check daemon first
     let daemonAlive = false;
-    if (!process.env.MD2PDF_DAEMON) {
+    if (!process.env.MD2PDF_DAEMON && !convertOptions.plugins?.length) {
       const { isDaemonAlive } = await import('../../daemon/client.js');
       daemonAlive = await isDaemonAlive();
     }

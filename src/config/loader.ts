@@ -97,8 +97,8 @@ export async function loadConfig(cwd = process.cwd(), explicitPath?: string): Pr
         rawConfig = (yaml.load(await fs.readFile(filepath, 'utf8')) as Record<string, unknown>) || {};
       } else {
         const jiti = (await import('jiti')).default;
-        const load = jiti(filepath, { interopDefault: true });
-        rawConfig = load(filepath) as Record<string, unknown>;
+        const load = jiti(filepath);
+        rawConfig = await load.import<Record<string, unknown>>(filepath, { default: true });
       }
     } catch (err: unknown) {
       const error = err as Error;

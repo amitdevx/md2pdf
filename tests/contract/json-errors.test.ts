@@ -5,6 +5,7 @@ import fs from 'node:fs';
 const fixturesDir = path.resolve(__dirname, '../fixtures-json-errors');
 
 import { runCliJson as helperRunCliJson, isRoot } from './helpers';
+import { runCli } from '../helpers/cli.js';
 
 function runCliJson(args: string): any {
   const result = helperRunCliJson(args);
@@ -69,8 +70,10 @@ describe('JSON Errors Contract (20 Cases)', () => {
     expect(res.results[0].code).toBe('ERR_CONFIG_ERROR');
   });
 
-  it('output is dir', () => {
-    // skip, not really an error unless same name
+  it('rejects a directory as the destination for a single document', () => {
+    const result = helperRunCliJson(`"${basicMd}" -o "${fixturesDir}"`);
+    expect(result.status).toBe(1);
+    expect(result.json).toMatchObject({ success: false, error: { code: 'ERR_INVALID_INPUT', title: 'Output is a Directory' } });
   });
 
   it.skipIf(process.platform === 'win32')('traversal cold', () => {
@@ -79,10 +82,20 @@ describe('JSON Errors Contract (20 Cases)', () => {
     expect(res.json ? res.json.error.code : (res as any).error?.code).toBe('ERR_PATH_TRAVERSAL');
   });
 
-  it.skipIf(process.platform === 'win32')('traversal warm', () => {
-    const res = runCliJson(`"${basicMd}" -o /etc/out.pdf`);
-    expect(res.success).toBe(false);
-    expect(res.json ? res.json.error.code : (res as any).error?.code).toBe('ERR_PATH_TRAVERSAL');
+  it('validates protected output paths before using a warm cache', async () => {
+    const cwd = fs.mkdtempSync(path.join(fixturesDir, 'warm-'));
+    try {
+      const env = { MD2PDF_CACHE_DIR: path.join(cwd, 'cache') };
+      const warm = await runCli([basicMd, '-o', 'warm.pdf', '--json-errors'], { cwd, env });
+      expect(warm.status, warm.stderr).toBe(0);
+      expect(fs.readdirSync(env.MD2PDF_CACHE_DIR).some(name => name.endsWith('.pdf'))).toBe(true);
+      const target = process.platform === 'win32' ? 'C:\\Windows\\System32\\md2pdf-test.pdf' : '/etc/md2pdf-test.pdf';
+      const result = await runCli([basicMd, '-o', target, '--json-errors'], { cwd, env });
+      expect(result.status).toBe(1);
+      expect(JSON.parse(result.stdout)).toMatchObject({ success: false, error: { code: 'ERR_PATH_TRAVERSAL' } });
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
   });
 
   it('browser not found', () => {

@@ -40,7 +40,7 @@ await convert({
       "\\R": "\\mathbb{R}",
       "\\trace": "\\text{tr}"
     },
-    strict: false          // Set to true to throw hard errors on invalid LaTeX
+    strict: false          // KaTeX strictness for nonstandard LaTeX; render warnings are reported
   }
 });
 ```
