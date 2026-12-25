@@ -31,6 +31,42 @@ async function waitFor(assertion: () => void, timeout = 45000) {
 afterAll(() => { if (!process.env.MD2PDF_TEST_ARTIFACTS) fs.rmSync(root, { recursive: true, force: true }); });
 
 describe('output acceptance controls', () => {
+  it('merges current Markdown even when adjacent PDFs exist and preserves those files', async () => {
+    const cwd = fixture('merge-existing');
+    const inputs = ['first.md', 'second.md'];
+    const original = await PDFDocument.create();
+    original.addPage().drawText('Unrelated existing PDF');
+    const bytes = Buffer.from(await original.save());
+    for (const input of inputs) {
+      fs.writeFileSync(path.join(cwd, input), '# Current ' + input);
+      fs.writeFileSync(path.join(cwd, input.replace('.md', '.pdf')), bytes);
+    }
+    const flags = [...inputs, '--merge', '--json-errors', '--no-cache'];
+    const result = await runCli(flags, { cwd });
+    expect(result.status, result.stderr).toBe(0);
+    const output = path.join(cwd, 'merged.pdf');
+    expect((await inspectPdf(output)).pageCount).toBe(2);
+    expect(extractPdfText(output)).toMatch(/Current first\.md[\s\S]*Current second\.md/);
+    expect(JSON.parse(result.stdout).results.map((r: { output: string }) => r.output)).toEqual([output, output]);
+    const saved = fs.readFileSync(output);
+    fs.copyFileSync(output, path.join(cwd, 'before-force.pdf'));
+    fs.writeFileSync(path.join(cwd, inputs[0]), '# Updated');
+    const skipped = await runCli(flags, { cwd });
+    expect(JSON.parse(skipped.stdout).skipped).toBe(1);
+    expect(fs.readFileSync(output).equals(saved)).toBe(true);
+    fs.writeFileSync(path.join(cwd, 'config.json'), JSON.stringify({ password: 'merge-secret' }));
+    const forced = await runCli([...flags, '--force', '--config', 'config.json'], { cwd });
+    expect(forced.status, forced.stdout + forced.stderr).toBe(0);
+    expect(await verifyEncryptedPdf(output, 'merge-secret', 'wrong')).toEqual({
+      unauthenticatedFailed: true, wrongPasswordFailed: true, pageCount: 2
+    });
+    const decrypted = execFileSync('pdftotext', ['-upw', 'merge-secret', output, '-'], { encoding: 'utf8' });
+    expect(decrypted).toMatch(/Updated[\s\S]*Current second\.md/);
+    expect(decrypted).not.toContain('Current first.md');
+    for (const name of ['first.pdf', 'second.pdf']) expect(fs.readFileSync(path.join(cwd, name)).equals(bytes)).toBe(true);
+    expect(fs.readdirSync(cwd).filter(name => name.startsWith('md2pdf-merge-'))).toEqual([]);
+  }, 180000);
+
   it('keeps split groups distinct for identical basenames in a shared directory', async () => {
     const cwd = fixture('split-collisions');
     for (const name of ['A', 'B']) {
@@ -228,6 +264,20 @@ describe('output acceptance controls', () => {
       const text = extractPdfText(output);
       for (const marker of ['DAEMON_BODY_TOKEN', 'DAEMON_EMBED_TOKEN', 'DAEMON_COVER_TOKEN']) expect(text).toContain(marker);
       expect((await inspectPdf(output)).pageCount).toBe(2);
+      fs.writeFileSync(path.join(cwd, 'plugin.mjs'), `
+        export default { plugins: [{ name: 'marker', type: 'render', hooks: {
+          beforeRender: html => html + '<p>' + process.env.TEST_MARKER + '</p>'
+        } }] };
+      `);
+      fs.writeFileSync(path.join(cwd, 'plugin.md'), '# Original');
+      for (const marker of ['FirstMarker', 'SecondMarker']) {
+        const pdf = marker + '.pdf';
+        const plugin = await runCli(['plugin.md', '--config', 'plugin.mjs', '-o', pdf], {
+          cwd, env: { ...env, TEST_MARKER: marker }
+        });
+        expect(plugin.status, plugin.stderr).toBe(0);
+        expect(extractPdfText(path.join(cwd, pdf)).trim().split(/\s+/)).toEqual(['Original', marker]);
+      }
       const token = fs.readFileSync(path.join(home, 'daemon.token'), 'utf8').trim();
       const denied = await fetch('http://127.0.0.1:47231/convert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       expect(denied.status).toBe(401);

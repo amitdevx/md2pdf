@@ -38,9 +38,15 @@ export async function handleBatch(
   let sharedMermaidContext: BrowserContext | null = null;
   let globalMermaidPage: Page | null = null;
   let isShuttingDown = false;
+  let mergeDir: string | undefined;
+  const destination = path.resolve(options.output || 'merged.pdf');
 
   const cleanup = async () => {
     isShuttingDown = true;
+    if (mergeDir) {
+      fs.rmSync(mergeDir, { recursive: true, force: true, maxRetries: 3 });
+      mergeDir = undefined;
+    }
     if (globalMermaidPage) await globalMermaidPage.close().catch(() => {});
     if (sharedMermaidContext) await sharedMermaidContext.close().catch(() => {});
     if (sharedContext) await sharedContext.close().catch(() => {});
@@ -85,19 +91,20 @@ export async function handleBatch(
   }
 
   try {
-    if (cliFlags.merge && !cliFlags.force) {
-      const output = options.output || 'merged.pdf';
-      const destination = output.endsWith('/') || (fs.existsSync(output) && fs.statSync(output).isDirectory())
-        ? path.join(output, 'merged.pdf') : output;
-      if (fs.existsSync(destination)) {
-        spinner.stop();
-        if (options.jsonErrors) {
-          jsonOut({ success: true, skipped: 1, output: destination, reason: 'Output already exists (use --force to overwrite).' });
-        } else if (!options.quiet) {
-          console.log(`Skipped: Output file '${destination}' already exists (use --force to overwrite).`);
-        }
-        return;
+    if (cliFlags.merge && !cliFlags.force && fs.existsSync(destination)) {
+      spinner.stop();
+      if (options.jsonErrors) {
+        jsonOut({ success: true, skipped: 1, results: [{
+          output: destination, status: 'skipped', skipReason: 'Output already exists (use --force to overwrite).'
+        }] });
+      } else if (!options.quiet) {
+        console.log(`Skipped: Output file '${destination}' already exists (use --force to overwrite).`);
       }
+      return;
+    }
+    if (cliFlags.merge) {
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      mergeDir = fs.mkdtempSync(path.join(path.dirname(destination), 'md2pdf-merge-'));
     }
     // 1. Initialize stable records
     const records: BatchRecord[] = inputs.map((input, originalIndex) => ({
@@ -136,25 +143,15 @@ export async function handleBatch(
     let isDir = false;
     try { if (options.output) isDir = fs.statSync(options.output).isDirectory(); } catch { /* ignore */ }
     
-    const themeOptions = mergeConfig(resolvedConfig, options.profile, cliFlags);
+    const batchOptions = mergeConfig(resolvedConfig, options.profile, cliFlags);
     // 4. Preflight Phase: Calculate Output, Validate Frontmatter, Output Exists, Cache Hash Setup
     for (const rec of records) {
       if (rec.isError) continue;
 
-      let output = cliFlags.output as string | undefined;
-      if (output) {
-        if (isDir) {
-          output = path.join(output, cliFlags.merge ? `md2pdf-merge-${Date.now()}-${path.basename(rec.input)}`.replace(/\.md$/i, '.pdf') : path.basename(rec.input).replace(/\.md$/i, '.pdf'));
-        } else if (cliFlags.merge) {
-          output = path.join(path.dirname(output), `md2pdf-merge-${Date.now()}-${path.basename(rec.input)}`.replace(/\.md$/i, '.pdf'));
-        } else {
-          output = output.toLowerCase().endsWith('.pdf') ? output : output + '.pdf';
-        }
-      } else {
-        output = rec.input.replace(/\.md$/i, '.pdf');
-      }
       const splitOutputs = cliFlags.__splitOutputs as Record<string, string> | undefined;
-      rec.output = path.resolve(splitOutputs?.[rec.input] || output as string);
+      const output = options.output && isDir ? path.join(options.output, path.basename(rec.input)) : options.output || rec.input;
+      rec.output = mergeDir ? path.join(mergeDir, `${rec.originalIndex}.pdf`)
+        : path.resolve(splitOutputs?.[rec.input] || output.replace(/\.md$/i, '.pdf'));
 
       try {
         fs.mkdirSync(path.dirname(rec.output), { recursive: true });
@@ -170,7 +167,7 @@ export async function handleBatch(
         }
       }
 
-      if (fs.existsSync(rec.output) && !options.force) {
+      if (!mergeDir && fs.existsSync(rec.output) && !options.force) {
         rec.isSkipped = true;
         rec.skipReason = 'Existing PDF (use --force to overwrite)';
         skippedExistingCount++;
@@ -206,7 +203,7 @@ export async function handleBatch(
         rec.__preparsed = { data: parsed.data, content: parsed.content };
         
         const { loadTheme, resolveThemeName } = await import('../../themes/loader.js');
-        await loadTheme(resolveThemeName(themeOptions, parsed.data?.theme));
+        await loadTheme(resolveThemeName(batchOptions, parsed.data?.theme));
       } catch (yamlErr: unknown) {
         const yErr = yamlErr as Error;
         rec.isError = true;
@@ -218,13 +215,21 @@ export async function handleBatch(
       }
     }
 
+    const optionsFor = (record: BatchRecord) => {
+      const settings = mergeConfig(resolvedConfig, options.profile, { ...cliFlags, input: record.input, output: record.output });
+      settings.__preparsed = record.__preparsed;
+      // Encrypt only the completed document. Never cache plaintext pieces of a protected merge.
+      if (mergeDir && options.password) {
+        delete settings.password;
+        settings.cache = false;
+      }
+      return settings;
+    };
+
     // Resolve cache hits before deciding whether a browser is needed.
     for (const rec of records) {
       if (rec.isError || rec.isSkipped || !rec.__preparsed?.content) continue;
-      const batchFlags = { ...cliFlags };
-      if (cliFlags.merge && options.password) delete batchFlags.password;
-      const convertOptions = mergeConfig(resolvedConfig, options.profile, { ...batchFlags, input: rec.input, output: rec.output });
-      convertOptions.__preparsed = rec.__preparsed;
+      const convertOptions = optionsFor(rec);
       if (convertOptions.cache === false) continue;
       try {
         const fileHash = computeHash(rec.rawContent ?? rec.__preparsed.content, convertOptions);
@@ -241,7 +246,7 @@ export async function handleBatch(
     
     // 5. Browser Startup Phase
     let daemonAlive = false;
-    if (!process.env.MD2PDF_DAEMON) {
+    if (!process.env.MD2PDF_DAEMON && !batchOptions.plugins?.length) {
       const { isDaemonAlive } = await import('../../daemon/client.js');
       daemonAlive = await isDaemonAlive();
     }
@@ -282,15 +287,7 @@ export async function handleBatch(
       while (queue.length > 0 && !isShuttingDown) {
         const rec = queue.shift()!;
         const fileStartTime = Date.now();
-        const batchFlags = { ...cliFlags };
-        if (cliFlags.merge && options.password) {
-          delete batchFlags.password;
-        }
-        const convertOptions = mergeConfig(resolvedConfig, options.profile, { ...batchFlags, input: rec.input, output: rec.output });
-        
-        if (rec.__preparsed) {
-          convertOptions.__preparsed = rec.__preparsed;
-        }
+        const convertOptions = optionsFor(rec);
 
         // Reuse sharedContext to eliminate per-file context creation/destruction
         if (sharedContext) {
@@ -386,33 +383,26 @@ export async function handleBatch(
 
     records.sort((a, b) => a.originalIndex - b.originalIndex);
 
-    const finalMergeOutput = options.output ? (options.output.endsWith('/') || isDir ? path.join(options.output, 'merged.pdf') : options.output) : 'merged.pdf';
-
-    if (cliFlags.merge && !hasErrors && (successfulCount > 0 || skippedExistingCount > 0)) {
-      const pathsToMerge = records.filter(r => !r.isError && !r.isSkipped && r.output).map(r => r.output);
-      if (pathsToMerge.length > 0) {
-        try {
-          if (!options.quiet) {
-            spinner.text = `Merging ${pathsToMerge.length} PDFs into ${finalMergeOutput}...`;
-            spinner.start();
-          }
-          const { mergePDFs } = await import('../../features/merge.js');
-          await mergePDFs(pathsToMerge, finalMergeOutput);
-          if (options.password) {
-            const { encryptPdf } = await import('../../pdf/encrypt.js');
-            await encryptPdf(finalMergeOutput, options.password);
-          }
-          if (!options.quiet) spinner.succeed(`Merged output saved to ${finalMergeOutput}`);
-          
-          for (const p of pathsToMerge) {
-            if (p.includes('md2pdf-merge-')) {
-              try { fs.unlinkSync(p); } catch { /* ignore */ }
-            }
-          }
-        } catch (err: unknown) {
-          hasErrors = true;
-          const mErr = err as Error;
-          if (!options.quiet) spinner.fail(`Failed to merge PDFs: ${mErr.message}`);
+    let mergeError: string | undefined;
+    if (mergeDir && !hasErrors) {
+      const parts = records.filter(record => !record.isSkipped).map(record => record.output);
+      try {
+        const staged = path.join(mergeDir, 'merged.pdf');
+        const { mergePDFs } = await import('../../features/merge.js');
+        await mergePDFs(parts, staged);
+        if (options.password) {
+          const { encryptPdf } = await import('../../pdf/encrypt.js');
+          await encryptPdf(staged, options.password);
+        }
+        if (options.force) fs.renameSync(staged, destination);
+        else fs.copyFileSync(staged, destination, fs.constants.COPYFILE_EXCL);
+        if (!options.quiet) spinner.succeed(`Merged output saved to ${destination}`);
+      } catch (error) {
+        hasErrors = true;
+        mergeError = error instanceof Error ? error.message : String(error);
+        if (!options.jsonErrors) {
+          spinner.stop();
+          console.error(`Failed to merge PDFs: ${mergeError}`);
         }
       }
     }
@@ -421,16 +411,18 @@ export async function handleBatch(
       jsonOut({
         success: !hasErrors && (successfulCount > 0 || skippedExistingCount > 0 || skippedPublishCount > 0),
         ...(skippedExistingCount + skippedPublishCount > 0 ? { skipped: skippedExistingCount + skippedPublishCount } : {}),
+        ...(mergeError ? { error: { code: 'ERR_CONVERSION_FAILED', title: 'Merge Failed', reason: mergeError } } : {}),
         results: records.map(r => {
           const out: JsonOutResult = {
             input: r.input,
-            output: r.output || '-',
+            output: mergeDir ? (hasErrors || r.isSkipped ? null : destination) : r.output || '-',
             status: r.isError ? 'error' : (r.isSkipped ? 'skipped' : 'success'),
             pages: r.pageCounts || 0,
             timeMs: r.renderTimeMs || 0,
             warnings: r.warnings || []
           };
           if (r.isError) {
+            out.code = r.code || 'ERR_UNKNOWN';
             out.error = { code: r.code || 'ERR_UNKNOWN', reason: r.error, title: 'Conversion Failed' };
           }
           if (r.isSkipped) out.skipReason = r.skipReason;

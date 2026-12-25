@@ -8,7 +8,7 @@ import { injectOutline } from '../pdf/outline.js';
  * @param outputPath The path where the merged PDF should be saved
  */
 export async function mergePDFs(paths: string[], outputPath: string): Promise<void> {
-  if (paths.length === 0) return;
+  if (paths.length === 0) throw new Error('No publishable inputs to merge.');
   if (paths.length === 1) {
     if (paths[0] !== outputPath) {
       fs.copyFileSync(paths[0], outputPath);
@@ -20,9 +20,6 @@ export async function mergePDFs(paths: string[], outputPath: string): Promise<vo
   const mergedHeadings: { level: number; title: string; id: string; pageIndex: number }[] = [];
 
   for (const pdfPath of paths) {
-    if (!fs.existsSync(pdfPath)) {
-      continue;
-    }
     const pdfBytes = fs.readFileSync(pdfPath);
     try {
       const pdf = await PDFDocument.load(pdfBytes);

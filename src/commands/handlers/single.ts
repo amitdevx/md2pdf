@@ -228,7 +228,7 @@ export async function handleSingle(
     
     // Check daemon first
     let daemonAlive = false;
-    if (!process.env.MD2PDF_DAEMON) {
+    if (!process.env.MD2PDF_DAEMON && !convertOptions.plugins?.length) {
       const { isDaemonAlive } = await import('../../daemon/client.js');
       daemonAlive = await isDaemonAlive();
     }

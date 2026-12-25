@@ -10,6 +10,9 @@
 - Unavailable images display a text placeholder with available alt text. Conversion warnings remain available.
 
 ### Fixed
+- Merges use private intermediate files, preserve adjacent PDFs and apply configured passwords to the completed document.
+- Plugin conversions keep callbacks local and bypass stale cached results. JavaScript configuration files load their default exports.
+- Obsidian attachment reads and cache checks use the validated target when resolving aliases.
 - Kept split sections separate when multiple inputs share a filename and output directory.
 - Applied explicit CLI themes before validating document themes in single and batch conversions.
 - Tracked nested Obsidian attachments in fallback folders during cache checks.

@@ -3,15 +3,12 @@
 The `md2pdf` project takes security seriously, especially given its capabilities to run headless browsers and interact with the local filesystem.
 
 ## Sandboxing and File Access
-By default, the internal Playwright browser runs in a restricted sandbox.
-File access via local URLs (e.g., `file://`) is strictly limited to:
-- The current working directory (`process.cwd()`).
-- The directory containing the input Markdown file.
-- The explicitly configured Obsidian vault root (if provided).
-- The system temporary directory (used for caching).
+The PDF renderer checks local file requests against the input document’s directory and the explicitly configured Obsidian vault root. When no input path is available, the renderer uses its working directory. It does not automatically grant access to the parent directory or the entire temporary directory.
+
+Use a dedicated workspace when processing untrusted documents. Keep other users from changing files in that workspace during conversion. Configuration scripts and plugins run as code with the caller’s permissions.
 
 **Base64 Image Injection:**
-To reduce Chromium exposure and avoid event-loop stalls, all local images and remote HTTP/HTTPS images are pre-fetched and converted to Base64 data URIs within the Node.js context before being passed to Chromium. Chromium is restricted from making outbound network requests via page routing rules.
+To reduce Chromium exposure and avoid event-loop stalls, supported Markdown images and remote HTTP/HTTPS images are pre-fetched and converted to Base64 data URIs within the Node.js context before being passed to Chromium. Chromium is restricted from making outbound network requests via page routing rules.
 
 **SSRF Protection:**
 Server-Side Request Forgery (SSRF) risks are mitigated by a URL guard and DNS resolver that blocks HTTP requests to cloud metadata endpoints (such as AWS `169.254.169.254`), local loopbacks (`localhost`, `127.0.0.1`), and private IP ranges before fetching. For environments processing untrusted input, running md2pdf inside an isolated container or dedicated process sandbox is strongly recommended.
@@ -43,8 +40,8 @@ When specifying a custom browser executable path via the `CHROME_PATH` environme
 
 ### Defense-in-Depth Safeguards
 
-1. **Zero Chromium Network Requests:**
-   Chromium runs in a sandboxed context where all outbound HTTP and HTTPS network requests are unconditionally aborted by `page.route('**/*')`. Only `data:`, `blob:`, and validated sandboxed `file:` URIs are served to Chromium.
+1. **PDF page request filtering:**
+   The PDF page blocks HTTP and HTTPS resource requests through `page.route('**/*')`. Only `data:`, `blob:`, and validated sandboxed `file:` URIs are served to Chromium.
 
 2. **Node.js Pre-Fetch URL Guard:**
    Remote images are pre-fetched directly in Node.js before HTML is rendered:
@@ -54,14 +51,14 @@ When specifying a custom browser executable path via the `CHROME_PATH` environme
    - Only responses with an `image/*` MIME type and within file size limits are converted to Base64 data URIs.
    - In private intranet or staging environments requiring internal asset retrieval, users may explicitly set `MD2PDF_ALLOW_PRIVATE_NETWORK=1`.
 
-3. **Complete Offline Execution:**
-   When the `--offline` flag is passed, all remote network fetches are bypassed immediately without performing any DNS lookups or HTTP requests.
+3. **Offline image handling:**
+   When the `--offline` flag is passed, the built-in remote image fetcher skips DNS lookup and download. This flag does not isolate third-party code.
 
 4. **CSS Sanitization & Injection Prevention:**
    Raw HTML attributes are sanitized via rehype plugins that strip `url()`, `@import`, and `expression()` from inline styles, preventing CSS-based exfiltration.
 
 5. **Filesystem Sandboxing:**
-   Local file access for images and embeds is strictly restricted to allowed directories (the source document directory, the configured Obsidian vault root, and system temporary cache folders). Traversals outside the sandbox trigger security warnings and fail closed.
+   Obsidian embeds resolve against the current note directory and vault root. If a linked attachment resolves outside both roots, it is excluded. Move shared assets into the vault and set `--vault-root` to the intended directory.
 
 ## Reporting Vulnerabilities
 If you discover a security issue, please report it via the GitHub Security tab on the project repository.

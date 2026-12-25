@@ -1,5 +1,7 @@
 # Plugins
 
+Conversions with plugins run in the caller’s process even when the daemon is running. This keeps JavaScript functions and their state available. These conversions bypass the PDF cache because a plugin can change its output without changing its name or the document. Use a new output path or `--force` when regenerating an existing CLI output.
+
 md2pdf supports Markdown (remark), HTML (rehype), and render plugins. Pass plugin objects through the `plugins` configuration setting or the public `convert()` API. See [Plugin Authoring](./PLUGIN_AUTHORING.md) for examples.
 
 | Plugin type | Supported behavior |

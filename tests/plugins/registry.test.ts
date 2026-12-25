@@ -1,3 +1,4 @@
+import { parseMarkdown } from '../../src/parser/index.js';
 import { describe, it, expect } from 'vitest';
 import { PluginRegistry } from '../../src/plugins/registry';
 import { processBeforeRender } from '../../src/renderer/pipeline';
@@ -7,6 +8,19 @@ import os from 'node:os';
 import path from 'node:path';
 
 describe('PluginRegistry', () => {
+  it('uses the current Markdown plugin implementation when names are reused', async () => {
+    for (const marker of ['FirstImplementation', 'SecondImplementation']) {
+      const registry = new PluginRegistry();
+      registry.register({
+        name: 'same-name', type: 'markdown',
+        plugin: () => (tree: import('mdast').Root) => {
+          tree.children.push({ type: 'paragraph', children: [{ type: 'text', value: marker }] });
+        }
+      });
+      expect((await parseMarkdown('# Input', { registry })).html).toContain(marker);
+    }
+  });
+
   it('should correctly register and retrieve built-in plugins before user plugins', () => {
     const registry = new PluginRegistry();
     

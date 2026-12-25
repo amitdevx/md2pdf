@@ -28,7 +28,9 @@ function sanitizeFrontmatterValue(val: unknown): string {
 }
 
 export async function convert(options: ConvertOptions): Promise<ConvertResult> {
-  if (!process.env.MD2PDF_DAEMON && !options.sharedBrowser) {
+  // Plugin closures and live browser objects cannot cross the daemon's JSON boundary.
+  if (!process.env.MD2PDF_DAEMON && !options.plugins?.length && options.input !== '-' &&
+      !options.sharedBrowser && !options.sharedContext && !options.sharedMermaidPage) {
     const { isDaemonAlive, submitToDaemon } = await import('../daemon/client.js');
     if (await isDaemonAlive()) {
       return submitToDaemon(options);
@@ -240,7 +242,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
 
   const outputPath = path.isAbsolute(output) ? output : path.resolve(process.cwd(), output);
   let cacheHash = '';
-  if (options.cache !== false) {
+  if (options.cache !== false && !options.plugins?.length) {
     const { computeHash, checkCache } = await import('./cache.js');
     // Ensure we hash both content and relevant options
     const hashOptions = { ...options };

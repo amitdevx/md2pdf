@@ -28,6 +28,8 @@ Prepends an image, PDF, or markdown file as a cover page before your main conten
 Processes multiple files and merges them into a single PDF output.
 `md2pdf "chapters/*.md" --output full-book.pdf --merge`
 
+Without `-o`, the destination is `merged.pdf` in the working directory. An output directory receives `merged.pdf`. Existing PDFs beside the Markdown files are left alone. Use `--force` to replace the final destination. Documents marked `publish: false` are excluded. If all inputs are excluded, the merge fails. With `--json-errors`, successful input records point to the same final PDF and report each input’s page count.
+
 ### Watch Mode
 Watches input files for changes and automatically rebuilds the PDF on save.
 `md2pdf draft.md --output live.pdf --watch`

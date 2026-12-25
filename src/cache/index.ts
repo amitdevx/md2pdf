@@ -96,9 +96,13 @@ export function computeHash(content: string, options: unknown): string {
       const attachmentFolder = typeof opts.obsidian === 'object' && opts.obsidian !== null
         ? (opts.obsidian as { attachmentFolder?: string }).attachmentFolder : undefined;
       const names = /\.[a-zA-Z0-9]+$/.test(name) ? [name] : [name, `${name}.md`];
-      const target = names.flatMap(value => attachmentCandidates(value, baseDir, vaultRoot, attachmentFolder))
-        .find(resolveFile);
-      if (target) hashFile(target, /\.md$/i.test(target));
+      for (const candidate of names.flatMap(value => attachmentCandidates(value, baseDir, vaultRoot, attachmentFolder))) {
+        const real = resolveFile(candidate);
+        if (real) {
+          hashFile(real, /\.md$/i.test(real));
+          break;
+        }
+      }
     }
     for (const match of text.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
       if (/^(?:https?:|data:|file:)/i.test(match[1])) continue;

@@ -24,7 +24,7 @@ export async function resolveAttachmentPath(
   for (const candidate of attachmentCandidates(target, currentDir, vaultRoot, attachmentFolder)) {
     try {
       const real = await fs.realpath(candidate);
-      if (roots.some(root => root && containsPath(root, real)) && (await fs.stat(real)).isFile()) return candidate;
+      if (roots.some(root => root && containsPath(root, real)) && (await fs.stat(real)).isFile()) return real;
     } catch { /* Try the next search directory. */ }
   }
   return null;
@@ -32,14 +32,19 @@ export async function resolveAttachmentPath(
 
 export async function getBase64DataUri(filePath: string, warnings: string[], maxMb: number = 10): Promise<string | null> {
   try {
-    const stats = await fs.stat(filePath);
-    if (stats.size > maxMb * 1024 * 1024) {
-      warnings.push(`Attachment ${filePath} is larger than ${maxMb}MB and will be skipped.`);
-      return null;
+    const file = await fs.open(filePath, 'r');
+    try {
+      const stats = await file.stat();
+      if (stats.size > maxMb * 1024 * 1024) {
+        warnings.push(`Attachment ${filePath} is larger than ${maxMb}MB and will be skipped.`);
+        return null;
+      }
+      const data = await file.readFile();
+      const mimeType = mime.lookup(filePath) || 'application/octet-stream';
+      return `data:${mimeType};base64,${data.toString('base64')}`;
+    } finally {
+      await file.close();
     }
-    const data = await fs.readFile(filePath);
-    const mimeType = mime.lookup(filePath) || 'application/octet-stream';
-    return `data:${mimeType};base64,${data.toString('base64')}`;
   } catch {
     return null;
   }

@@ -207,7 +207,7 @@ export function mergeConfig(
         : merged.metadata.keywords
     } : undefined,
     plugins: merged.plugins,
-    cache: cliFlags?.cache !== false,
+    cache: cliFlags?.cache !== false && !merged.plugins?.length,
     offline: cliFlags?.offline !== undefined ? cliFlags.offline : (merged.offline ?? false),
     addTitle: cliFlags?.addTitle !== undefined ? cliFlags.addTitle : (merged.addTitle ?? (cliFlags?.title !== undefined)),
     title: cliFlags?.title !== undefined ? cliFlags.title : merged.metadata?.title,

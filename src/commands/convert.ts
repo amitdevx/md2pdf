@@ -214,7 +214,14 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
     const resolved = path.resolve(raw);
     return fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
   });
-  const isBatch = inputs.length > 1 || inputSourceDirectory;
+  const isBatch = inputs.length > 1 || inputSourceDirectory || Boolean(cliFlags.merge);
+  if (cliFlags.merge) {
+    const target = options.output || 'merged.pdf';
+    const directory = target.endsWith('/') || target.endsWith(path.sep) ||
+      (fs.existsSync(target) && fs.statSync(target).isDirectory());
+    options.output = directory ? path.join(target, 'merged.pdf') : target;
+    cliFlags.output = options.output;
+  }
 
   if (isBatch && options.output && !cliFlags.merge) {
     let outputStat: fs.Stats | null = null;
@@ -232,11 +239,6 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
     }
     if (!outputStat && !options.dryRun) {
       fs.mkdirSync(options.output, { recursive: true });
-    }
-  } else if (isBatch && options.output && cliFlags.merge && !options.dryRun) {
-    const outDir = path.dirname(options.output);
-    if (!fs.existsSync(outDir)) {
-      fs.mkdirSync(outDir, { recursive: true });
     }
   } else if (!isBatch && options.output) {
     const outputStat = fs.existsSync(options.output) ? fs.statSync(options.output) : null;
@@ -267,7 +269,7 @@ export async function runConvert(inputsRaw: string[], options: CliOptions) {
     }
     for (const input of inputs) {
       let out = options.output;
-      if (isBatch && options.output) {
+      if (isBatch && options.output && !cliFlags.merge) {
         out = path.join(options.output, path.basename(input).replace(/\.md$/i, '.pdf'));
       } else if (!out) {
         out = input.replace(/\.md$/i, '.pdf');

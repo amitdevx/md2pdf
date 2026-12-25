@@ -58,6 +58,9 @@ export async function stopDaemon(): Promise<boolean> {
 }
 
 export async function submitToDaemon(options: ConvertOptions): Promise<ConvertResult> {
+  if (options.plugins?.length) {
+    throw new Error('Plugin callbacks require local conversion. Use convert() instead of daemon submission.');
+  }
   const token = readToken();
   if (!token) {
     throw new Error('Daemon token not found (~/.md2pdf/daemon.token). Is the daemon running?');
