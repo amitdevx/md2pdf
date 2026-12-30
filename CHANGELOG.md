@@ -1,4 +1,4 @@
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-12-25
 
 ### Added
 - Added a packaged troubleshooting guide with a reproducible Markdown example, CLI recipes, layout limits and PDF checks for users and automation.
