@@ -437,27 +437,22 @@ for banned in "test_" "fix-cache" "scratch" ".env" "tsconfig.json" "vitest.confi
 done
 pass "No banned file patterns in published package"
 
-# 8.2 npm audit - zero high/critical
-if npm audit --omit=dev > /tmp/audit_out.txt 2>&1; then
-  pass "npm audit: 0 vulnerabilities"
+# 8.2 npm audit - zero known runtime advisories, and fail if the registry is unavailable
+if npm audit --omit=dev --audit-level=low > /tmp/audit_out.txt 2>&1; then
+  pass "npm audit: 0 runtime vulnerabilities"
 else
-  HIGH_CRIT=$(grep -ciE "high|critical" /tmp/audit_out.txt 2>/dev/null || echo 0)
-  if [[ "$HIGH_CRIT" -gt 0 ]]; then
-    fail "npm audit: high/critical vulnerabilities found"
-    grep -iE "high|critical" /tmp/audit_out.txt | head -5
-  else
-    warn "npm audit: low/moderate vulnerabilities (non-blocking)"
-    tail -3 /tmp/audit_out.txt
-  fi
+  fail "npm audit failed (advisories or registry error)"
+  head -15 /tmp/audit_out.txt
 fi
 
 # 8.3 Check package version is not already on npm
 PKG_VERSION=$(node -e "console.log(require('./package.json').version)")
-EXISTING=$(npm view "@amitdevx/md2pdf@$PKG_VERSION" version 2>/dev/null || echo "NOT_FOUND")
-if [[ "$EXISTING" == "NOT_FOUND" ]]; then
+if ! npm view @amitdevx/md2pdf versions --json > /tmp/md2pdf-published-versions.json; then
+  fail "Unable to verify published npm versions"
+elif node -e 'const versions = require("/tmp/md2pdf-published-versions.json"); process.exit(Array.isArray(versions) && !versions.includes(process.argv[1]) ? 0 : 1)' "$PKG_VERSION"; then
   pass "v$PKG_VERSION not yet published to npm (ready to publish)"
 else
-  fail "v$PKG_VERSION ALREADY EXISTS on npm - bump the version"
+  fail "v$PKG_VERSION is already published or the registry returned invalid version data"
 fi
 
 # =============================================================================

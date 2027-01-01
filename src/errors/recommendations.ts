@@ -61,7 +61,7 @@ export function getRecommendation(error: Md2PdfError): Recommendation | null {
       return {
         summary: 'The downloaded browser binary is not compatible with your CPU architecture (e.g., trying to run x86 binaries on ARM without translation).',
         commands: [
-          'npx playwright install chromium'
+          'For a local npm installation: npx playwright-core install chromium'
         ]
       };
 

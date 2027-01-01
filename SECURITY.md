@@ -6,8 +6,8 @@ Security updates are provided exclusively for the latest major and minor release
 
 | Version | Supported          |
 | :---    | :---               |
-| 0.9.x   | :white_check_mark: |
-| < 0.9   | :x:                |
+| 1.1.x   | :white_check_mark: |
+| < 1.1   | :x:                |
 
 ## 2. Maintainer Availability & Policy Suspension
 

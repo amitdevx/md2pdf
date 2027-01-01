@@ -117,6 +117,6 @@ Mermaid diagrams are rendered with `deviceScaleFactor: 2` (High-DPI) and injecte
 
 ## Version Parity (v10 vs v11)
 
-md2pdf bundles `mermaid.min.js` v11. If you previously used md2pdf versions with Mermaid v10, layout differences may appear in some structural charts (such as `erDiagram` or `classDiagram`), which may render with adjusted padding in v11.
+md2pdf bundles Mermaid 11.17.2 from the npm distribution (`assets/mermaid.min.js`). If you previously used md2pdf versions with Mermaid v10, layout differences may appear in some structural charts (such as `erDiagram` or `classDiagram`), which may render with adjusted padding in v11.
 
 Additionally, md2pdf preprocesses common syntax patterns like unescaped quotes in labels to improve compatibility when exporting complex diagrams.

@@ -1,3 +1,21 @@
+## [1.1.1] - 2027-01-01
+
+### Security
+- Updated js-yaml to 4.3.3 and gray-matter's nested js-yaml to 3.15.3 to address [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j).
+- Updated the development glob-matching dependency tree to address resource consumption advisories.
+- Updated the bundled Mermaid browser asset to 11.17.2, including upstream security fixes, and included its license.
+- Blocked external asset requests during Mermaid rendering, including in single-file conversions.
+- Required an authenticated daemon health check before forwarding conversions, so other runtime directories and older daemon processes use local conversion.
+- Made the pre-publish gate fail when npm security or version checks cannot be verified.
+
+### Changed
+- Updated Playwright Core to 1.66.1 and its matching Chromium revision, KaTeX to 0.19.8, Shiki to 4.8.3, and compatible parser and development dependencies.
+- Updated the installation, API, Mermaid, security, and contribution documentation to match the current release.
+
+### Fixed
+- Aligned the CLI Node.js version requirement with the package's Node.js 22 minimum.
+- Corrected manual Chromium installation guidance to use the installed Playwright Core version.
+
 ## [1.1.0] - 2026-12-25
 
 ### Added

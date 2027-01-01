@@ -32,7 +32,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
   if (!process.env.MD2PDF_DAEMON && !options.plugins?.length && options.input !== '-' &&
       !options.sharedBrowser && !options.sharedContext && !options.sharedMermaidPage) {
     const { isDaemonAlive, submitToDaemon } = await import('../daemon/client.js');
-    if (await isDaemonAlive()) {
+    if (await isDaemonAlive(true)) {
       return submitToDaemon(options);
     }
   }

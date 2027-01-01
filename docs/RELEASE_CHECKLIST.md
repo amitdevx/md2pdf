@@ -7,7 +7,7 @@ Every item must be checked before `npm publish`.
 
 ## Phase 1 - Before You Write Code
 
-- [ ] **Open an Issue** titled `v0.X.Y - <what changes>` and list what will change
+- [ ] **Open an Issue** titled `vX.Y.Z - <what changes>` and list what will change
 - [ ] **Identify the bugs being fixed** and record their issue IDs in the release plan
 - [ ] **Check if you are adding a new error path** → if yes, it needs exit code + JSON test
 - [ ] **Check if you are touching `convert.ts` cache logic** → if yes, run Gate 7 manually
@@ -82,8 +82,8 @@ python3 scripts/benchmark-release.py --baseline /path/to/baseline/dist/cli/index
 - [ ] CHANGELOG entry lists every fixed bug by symptom (not just "fixed exit code")
 - [ ] CHANGELOG entry notes any **breaking changes** (new required flags, removed flags, changed JSON schema)
 - [ ] Version bump follows semver:
-  - Patch (`0.8.X`) → bug fixes, no new flags
-  - Minor (`0.X.0`) → new flags or features, backward compatible
+  - Patch (`X.Y.Z`, increment Z) → bug fixes and compatible security updates
+  - Minor (`X.Y.0`, increment Y) → new flags or features, backward compatible
   - Major (`X.0.0`) → breaking changes to CLI or API
 
 ---
@@ -95,21 +95,21 @@ python3 scripts/benchmark-release.py --baseline /path/to/baseline/dist/cli/index
 npm run build
 bash scripts/pre-publish.sh
 
-# Commit on dev with a Conventional Commit message containing [release-tag]
-# Create the local version tag before pushing dev
-git tag -a v$(node -e "console.log(require('./package.json').version)") -m "md2pdf release"
+# Commit the release candidate on dev, then push it for CI
 git push origin dev
 
-# CI runs the Linux, Windows, and macOS matrix, then pushes the same version tag
-# from the verified dev commit. Verify the remote tag points to that commit.
-git fetch origin --tags
-git rev-parse origin/dev
-git rev-parse v$(node -e "console.log(require('./package.json').version)")^{}
+# Open the dev-to-main pull request and wait for review and CI.
+# After merge, verify CI on main and tag the approved main commit.
+git switch main
+git pull --ff-only origin main
+git tag -a v$(node -p "require('./package.json').version") -m "md2pdf release"
+git push origin v$(node -p "require('./package.json').version")
 
-# Open the dev-to-main pull request. Keep the issue-ID audit file on dev only.
-# After approval, publish the GitHub Release using the external release notes.
+# Publish the GitHub Release for that tag using the matching changelog entry.
 # Publishing the GitHub Release triggers npm and GitHub Packages publication.
 ```
+
+The optional CI `[release-tag]` commit marker creates an immutable tag on a verified dev commit. If using that workflow, verify that the tag already points to the intended release source before publishing. Never move an existing release tag.
 
 ---
 

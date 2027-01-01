@@ -14,7 +14,11 @@
 
 md2pdf is a Markdown-to-PDF CLI and Node.js library. Convert Markdown files into styled PDFs with support for Mermaid diagrams, KaTeX math, syntax highlighting, themes, and selected Obsidian features.
 
+See the [changelog](CHANGELOG.md) for release changes.
+
 ## Installation
+
+Requires Node.js 22 or newer and a compatible Chromium-based browser.
 
 ```bash
 # Install globally (for CLI usage)
@@ -54,7 +58,7 @@ md2pdf document.md --toc --page-numbers
 
 Batch convert multiple files:
 ```bash
-md2pdf docs/*.md --output dist/
+md2pdf "docs/*.md" --output dist/
 ```
 
 Merge multiple Markdown files into a single PDF:
@@ -113,14 +117,15 @@ Custom CSS themes can also be provided using `--theme ./custom.css`. See the [Th
 All detailed documentation is organized in the `docs/` directory:
 
 * **[Getting Started](docs/getting-started.md)**: Installation, system prerequisites, and quick start guide.
-* **[Layout limits and troubleshooting](docs/troubleshooting.md)** covers wide tables, diagrams, missing assets, automation and PDF checks.
+* **[Layout Limits and Troubleshooting](docs/troubleshooting.md)**: Wide tables, diagrams, missing assets, automation, and PDF checks.
 * **[CLI Reference](docs/cli-reference.md)**: Command-line flags, options, exit codes, and usage examples.
 * **[API Reference](docs/api.md)**: Node.js programmatic API, options, and TypeScript definitions.
 * **[Configuration](docs/configuration.md)**: Persistent configuration files, global settings, and profiles.
 * **[Themes](docs/themes.md)**: Using built-in themes and authoring custom CSS themes.
 * **[Plugins](docs/plugins.md)**: Extending md2pdf lifecycle via the plugin API.
 * **[Obsidian Support](docs/obsidian.md)**: Guide to Obsidian callouts, embeds, tags, and wiki-links.
-* **[Mermaid & Math](docs/mermaid.md)**: Diagram syntax, rendering options, and KaTeX math notation.
+* **[Mermaid](docs/mermaid.md)**: Diagram syntax and rendering options.
+* **[Math](docs/math.md)**: KaTeX math notation and rendering options.
 * **[Error Catalog](docs/errors.md)**: Error codes, diagnostic recommendations, and JSON error schema.
 * **[Security & SSRF](docs/security.md)**: Network isolation, URL guard, and local file sandboxing model.
 * **[Architecture](docs/architecture.md)**: Internal pipeline design, caching mechanisms, and performance notes.

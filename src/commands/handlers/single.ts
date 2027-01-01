@@ -230,7 +230,7 @@ export async function handleSingle(
     let daemonAlive = false;
     if (!process.env.MD2PDF_DAEMON && !convertOptions.plugins?.length) {
       const { isDaemonAlive } = await import('../../daemon/client.js');
-      daemonAlive = await isDaemonAlive();
+      daemonAlive = await isDaemonAlive(true);
     }
 
     if (!daemonAlive) {
@@ -240,16 +240,8 @@ export async function handleSingle(
       if (hasMermaid) {
         sharedMermaidContext = await browser.newContext({ deviceScaleFactor: 2 });
         globalMermaidPage = await sharedMermaidContext.newPage();
-        const { fontCss } = await import('../../assets/fonts.js');
-        await globalMermaidPage.setContent(`<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    ${fontCss}\n    body { font-family: 'Inter', sans-serif; }\n  </style>\n</head>\n<body></body>\n</html>`);
-        await globalMermaidPage.evaluate(() => document.fonts.ready);
-        try {
-          const { getProjectRoot } = await import('../../utils/path.js');
-          const scriptPath = path.join(getProjectRoot(), 'assets/mermaid.min.js');
-          await globalMermaidPage.addScriptTag({ path: scriptPath });
-        } catch (e) {
-          console.error("FAILED TO LOAD MERMAID:", e);
-        }
+        const { initializeMermaid } = await import('../../plugins/mermaid/runtime.js');
+        await initializeMermaid(globalMermaidPage);
       }
     }
 

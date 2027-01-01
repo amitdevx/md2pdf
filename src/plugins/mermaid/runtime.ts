@@ -4,6 +4,16 @@ import { fontCss } from '../../assets/fonts.js';
 let cachedMermaidScriptPath: string | null = null;
 
 export async function initializeMermaid(page: Page): Promise<void> {
+  // Mermaid diagrams can reference external assets before the SVG reaches the PDF renderer.
+  await page.route('**/*', async route => {
+    const url = route.request().url();
+    if (url.startsWith('data:') || url.startsWith('blob:')) {
+      await route.continue();
+    } else {
+      await route.abort();
+    }
+  });
+
   // Load an empty HTML page with Inter font so we can accurately measure SVG text boundaries
   await page.setContent(`<!DOCTYPE html>
 <html>

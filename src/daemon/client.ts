@@ -25,10 +25,17 @@ export function normalizeDaemonOptions(options: ConvertOptions, cwd = process.cw
   };
 }
 
-export async function isDaemonAlive(): Promise<boolean> {
+export async function isDaemonAlive(requireToken = false): Promise<boolean> {
+  const token = requireToken ? readToken() : null;
+  if (requireToken && !token) return false;
+
   return new Promise((resolve) => {
     // deepcode ignore CleartextTransmission: loopback only communication for local background daemon
-    const req = http.get(`http://${HOST}:${PORT}/status`, (res) => {
+    const endpoint = requireToken ? '/status/authenticated' : '/status';
+    const req = http.get(`http://${HOST}:${PORT}${endpoint}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }, (res) => {
+      res.resume();
       resolve(res.statusCode === 200);
     });
     const deadline = setTimeout(() => req.destroy(new Error('Daemon request timed out')), STATUS_DEADLINE_MS);

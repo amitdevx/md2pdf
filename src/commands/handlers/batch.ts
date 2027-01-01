@@ -248,7 +248,7 @@ export async function handleBatch(
     let daemonAlive = false;
     if (!process.env.MD2PDF_DAEMON && !batchOptions.plugins?.length) {
       const { isDaemonAlive } = await import('../../daemon/client.js');
-      daemonAlive = await isDaemonAlive();
+      daemonAlive = await isDaemonAlive(true);
     }
 
     if (queue.length > 0 && !daemonAlive) {

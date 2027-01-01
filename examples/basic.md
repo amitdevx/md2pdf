@@ -19,11 +19,11 @@ You can use **bold text**, *italic text*, or `inline code` effortlessly.
 
 ## Tables
 
-| Feature | Supported in v0.0.1 |
+| Feature | Supported |
 | --- | --- |
 | Headings | Yes |
 | Tables | Yes |
-| Mermaid | No |
+| Mermaid | Yes |
 
 ## Blockquotes
 
@@ -33,7 +33,7 @@ You can use **bold text**, *italic text*, or `inline code` effortlessly.
 ## Code Blocks
 
 ```typescript
-import { convert } from 'md2pdf';
+import { convert } from '@amitdevx/md2pdf';
 
 await convert({
   input: 'basic.md',

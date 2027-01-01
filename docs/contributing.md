@@ -18,12 +18,12 @@ The project should look and feel as if it were written and maintained by an expe
 
 2. **Install dependencies:**
    ```bash
-   npm install
+   npm ci
    ```
 
 3. **Install Playwright browsers:**
    ```bash
-   npx playwright install chromium
+   node node_modules/playwright-core/cli.js install chromium
    ```
 
 4. **Verify the build and tests:**
