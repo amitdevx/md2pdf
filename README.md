@@ -6,7 +6,7 @@
     <a href="https://github.com/amitdevx/md2pdf/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/@amitdevx/md2pdf.svg?style=flat-square" alt="License: MIT"></a>
   </p>
   <p align="center">
-    <b><a href="https://amitdevx.tech/projects/amitdevx-md2pdf">Project Page</a></b> &nbsp;&middot;&nbsp;
+    <b><a href="https://amitdevx.me/projects/amitdevx-md2pdf">Project Page</a></b> &nbsp;&middot;&nbsp;
     <b><a href="https://www.npmjs.com/package/@amitdevx/md2pdf">npm</a></b> &nbsp;&middot;&nbsp;
     <b><a href="https://github.com/amitdevx/md2pdf">GitHub</a></b>
   </p>
