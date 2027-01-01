@@ -16,7 +16,7 @@ The table below catalogs every error code defined in `Md2PdfErrorCode`:
 
 | Error Code | Exit Code | Description | Recommended Action |
 |---|---|---|---|
-| `ERR_BROWSER_MISSING` | 2 | Chromium browser binary is not installed or detected. | Run `md2pdf init` or `npx playwright install chromium`. |
+| `ERR_BROWSER_MISSING` | 2 | Chromium browser binary is not installed or detected. | Run `md2pdf init` or, for a local npm installation, `npx playwright-core install chromium`. |
 | `ERR_BROWSER_LAUNCH_FAILED` | 2 | Browser executable exists but failed to launch. | Check system dependencies, permissions, or run `md2pdf doctor`. |
 | `ERR_INVALID_BROWSER` | 1 | The path passed to `--browser` does not exist. | Provide a valid path to an existing browser executable. |
 | `ERR_MISSING_DEPENDENCIES` | 2 | Required operating system libraries for Chromium are missing. | Install required system packages via package manager. |

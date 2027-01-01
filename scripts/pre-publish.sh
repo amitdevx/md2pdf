@@ -416,12 +416,18 @@ rm -rf "$CACHE_TMP"
 # =============================================================================
 section "GATE 8: npm Package Integrity"
 
-# 8.1 Dry-run pack and inspect contents
-npm pack --dry-run 2>&1 | grep "npm notice" > /tmp/pack_contents.txt || true
+# 8.1 Dry-run pack and inspect the actual file list.
+if npm pack --dry-run --ignore-scripts --json > /tmp/pack_manifest.json &&
+    node -e 'for (const file of require("/tmp/pack_manifest.json")[0].files) console.log(file.path)' > /tmp/pack_contents.txt; then
+  pass "Read npm pack file manifest"
+else
+  fail "Unable to inspect npm pack contents"
+  : > /tmp/pack_contents.txt
+fi
 
 # Check required files are included
-for required_file in "dist/cli/index.js" "assets/mermaid.min.js" "README.md" "LICENSE" "CHANGELOG.md"; do
-  if grep -q "$required_file" /tmp/pack_contents.txt; then
+for required_file in "dist/cli/index.js" "assets/mermaid.min.js" "assets/mermaid.LICENSE" "README.md" "LICENSE" "CHANGELOG.md"; do
+  if grep -Fxq "$required_file" /tmp/pack_contents.txt; then
     pass "Package includes: $required_file"
   else
     fail "Package MISSING: $required_file"
@@ -429,35 +435,39 @@ for required_file in "dist/cli/index.js" "assets/mermaid.min.js" "README.md" "LI
 done
 
 # Check no dev/debug files are included
+BANNED_FOUND=false
 for banned in "test_" "fix-cache" "scratch" ".env" "tsconfig.json" "vitest.config"; do
-  if grep -q "$banned" /tmp/pack_contents.txt; then
+  if grep -Fq "$banned" /tmp/pack_contents.txt; then
     fail "Package contains banned file pattern: $banned"
-    grep "$banned" /tmp/pack_contents.txt
+    grep -F "$banned" /tmp/pack_contents.txt
+    BANNED_FOUND=true
   fi
 done
-pass "No banned file patterns in published package"
+if grep -Eiq '\.pdf$' /tmp/pack_contents.txt; then
+  fail "Package contains generated PDFs (npm automatically includes README variants)"
+  grep -Ei '\.pdf$' /tmp/pack_contents.txt
+  BANNED_FOUND=true
+fi
+if [[ "$BANNED_FOUND" == false ]]; then
+  pass "No banned or generated PDF files in package"
+fi
 
-# 8.2 npm audit - zero high/critical
-if npm audit --omit=dev > /tmp/audit_out.txt 2>&1; then
-  pass "npm audit: 0 vulnerabilities"
+# 8.2 npm audit - zero known runtime advisories, and fail if the registry is unavailable
+if npm audit --omit=dev --audit-level=low > /tmp/audit_out.txt 2>&1; then
+  pass "npm audit: 0 runtime vulnerabilities"
 else
-  HIGH_CRIT=$(grep -ciE "high|critical" /tmp/audit_out.txt 2>/dev/null || echo 0)
-  if [[ "$HIGH_CRIT" -gt 0 ]]; then
-    fail "npm audit: high/critical vulnerabilities found"
-    grep -iE "high|critical" /tmp/audit_out.txt | head -5
-  else
-    warn "npm audit: low/moderate vulnerabilities (non-blocking)"
-    tail -3 /tmp/audit_out.txt
-  fi
+  fail "npm audit failed (advisories or registry error)"
+  head -15 /tmp/audit_out.txt
 fi
 
 # 8.3 Check package version is not already on npm
 PKG_VERSION=$(node -e "console.log(require('./package.json').version)")
-EXISTING=$(npm view "@amitdevx/md2pdf@$PKG_VERSION" version 2>/dev/null || echo "NOT_FOUND")
-if [[ "$EXISTING" == "NOT_FOUND" ]]; then
+if ! npm view @amitdevx/md2pdf versions --json > /tmp/md2pdf-published-versions.json; then
+  fail "Unable to verify published npm versions"
+elif node -e 'const versions = require("/tmp/md2pdf-published-versions.json"); process.exit(Array.isArray(versions) && !versions.includes(process.argv[1]) ? 0 : 1)' "$PKG_VERSION"; then
   pass "v$PKG_VERSION not yet published to npm (ready to publish)"
 else
-  fail "v$PKG_VERSION ALREADY EXISTS on npm - bump the version"
+  fail "v$PKG_VERSION is already published or the registry returned invalid version data"
 fi
 
 # =============================================================================

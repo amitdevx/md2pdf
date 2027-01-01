@@ -4,11 +4,33 @@ import { renderMermaidBlocks } from '../../src/plugins/mermaid/renderer.js';
 import { parseMarkdown } from '../../src/parser/index.js';
 import type { MermaidBlock } from '../../src/plugins/mermaid/detector.js';
 import { processBeforeRender } from '../../src/renderer/pipeline.js';
+import { initializeMermaid } from '../../src/plugins/mermaid/runtime.js';
+import { createServer } from 'node:http';
 
 describe('Mermaid audit regressions', () => {
   let browser: Browser;
   beforeAll(async () => { browser = await chromium.launch({ args: ['--no-sandbox'] }); });
   afterAll(async () => { await browser?.close(); });
+  it('blocks external requests from the initialized diagram page', async () => {
+    let requests = 0;
+    const server = createServer((_request, response) => {
+      requests++;
+      response.writeHead(200, { 'Content-Type': 'text/plain' });
+      response.end('private content');
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+    const page = await browser.newPage();
+    try {
+      await initializeMermaid(page);
+      await expect(page.goto(`http://127.0.0.1:${address.port}/private`)).rejects.toThrow();
+      expect(requests).toBe(0);
+    } finally {
+      await page.close();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
   it('preserves sequence parentheses and diagram metadata through the full parser', async () => {
     const blocks: MermaidBlock[] = [];
     await parseMarkdown('```mermaid {theme=dark}\nsequenceDiagram\nA->>B: page.pdf()\n```', {mermaidBlocks:blocks});
@@ -31,8 +53,15 @@ describe('Mermaid audit regressions', () => {
   });
   it('prints edge labels over an opaque background', async () => {
     const result = await renderMermaidBlocks(browser,[{id:'edge-label',source:'graph LR\nA[Start] -->|clear edge label| B[Finish]'}],[]);
-    expect(result[0].svgHtml).toContain('.edgeLabel rect{opacity:1!important;}');
-    expect(result[0].svgHtml).toContain('clear edge label');
+    const page = await browser.newPage();
+    try {
+      await page.setContent(result[0].svgHtml);
+      expect(await page.locator('.edgeLabel text').textContent()).toBe('clear edge label');
+      const opacity = await page.locator('.edgeLabel rect').evaluate(rect => getComputedStyle(rect).opacity);
+      expect(opacity).toBe('1');
+    } finally {
+      await page.close();
+    }
   });
   it('keeps built-in palettes out of diagram and explicit global theme overrides', async () => {
     const blocks: MermaidBlock[] = [

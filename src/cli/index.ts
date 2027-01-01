@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 const [major] = process.versions.node.split('.').map(Number);
-if (major < 18) {
+if (major < 22) {
   process.stderr.write(
-    `\nError: md2pdf requires Node.js 18 or higher.\n` +
+    `\nError: md2pdf requires Node.js 22 or higher.\n` +
     `You are running Node.js ${process.version}.\n` +
     `Please upgrade: https://nodejs.org\n\n`
   );

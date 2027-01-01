@@ -279,6 +279,18 @@ describe('output acceptance controls', () => {
         expect(extractPdfText(path.join(cwd, pdf)).trim().split(/\s+/)).toEqual(['Original', marker]);
       }
       const token = fs.readFileSync(path.join(home, 'daemon.token'), 'utf8').trim();
+      const authenticatedStatus = await fetch('http://127.0.0.1:47231/status/authenticated', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(authenticatedStatus.status).toBe(200);
+      const unauthenticatedStatus = await fetch('http://127.0.0.1:47231/status/authenticated');
+      expect(unauthenticatedStatus.status).toBe(401);
+      const otherHome = path.join(cwd, 'other-runtime');
+      const local = await runCli(['notes/main.md', '-o', 'local.pdf', '--no-cache'], {
+        cwd, env: { MD2PDF_HOME: otherHome },
+      });
+      expect(local.status, local.stderr).toBe(0);
+      expect(extractPdfText(path.join(cwd, 'local.pdf'))).toContain('DAEMON_BODY_TOKEN');
       const denied = await fetch('http://127.0.0.1:47231/convert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       expect(denied.status).toBe(401);
       const forbidden = await fetch('http://127.0.0.1:47231/convert', { method: 'POST', headers: { Origin: 'https://example.com', Authorization: `Bearer ${token}` } });

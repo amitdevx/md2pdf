@@ -7,6 +7,10 @@ The PDF renderer checks local file requests against the input document’s direc
 
 Use a dedicated workspace when processing untrusted documents. Keep other users from changing files in that workspace during conversion. Configuration scripts and plugins run as code with the caller’s permissions.
 
+Automatic daemon reuse requires a token from the current md2pdf runtime directory and an authenticated health check. After upgrading md2pdf, restart any running daemon to use the upgraded renderer.
+
+Markdown YAML frontmatter uses the direct js-yaml dependency (4.3.3 or newer). When upgrading an existing npm project to v1.1.1, run `npm audit` to check its lockfile. If the older nested gray-matter js-yaml advisory remains, `npm audit fix` refreshes the dependency to a patched compatible version.
+
 **Base64 Image Injection:**
 To reduce Chromium exposure and avoid event-loop stalls, supported Markdown images and remote HTTP/HTTPS images are pre-fetched and converted to Base64 data URIs within the Node.js context before being passed to Chromium. Chromium is restricted from making outbound network requests via page routing rules.
 
@@ -17,7 +21,7 @@ Server-Side Request Forgery (SSRF) risks are mitigated by a URL guard and DNS re
 Raw HTML nodes in Markdown are passed through `rehype-sanitize` to allow basic inline styling while aggressively stripping dangerous tags like `<script>`, `<iframe>`, `<object>`, and `<embed>`. Any markdown images or external assets attempting to traverse outside of the allowed directories (e.g., `![hack](/etc/passwd)`) will be strictly blocked.
 
 ## Output Path Restrictions
-The CLI enforces strict validation on output paths. Output generation will fail if the destination targets restricted system folders (such as `/etc`, `/tmp`, `/var/run`, or Windows equivalents like `C:\Windows`). This prevents malicious scripts from overwriting critical system files.
+The CLI enforces strict validation on output paths. Output generation will fail if the destination targets restricted system folders (such as `/etc`, `/usr`, `/var/run`, or Windows equivalents like `C:\Windows`). Writable temporary directories such as `/tmp` and `/var/tmp` are supported. Run untrusted conversions with operating system isolation and restrict the process’s write permissions.
 
 ## Obsidian Plugin Security
 When processing Obsidian embeds (`![[file.md]]`), the plugin restricts file resolution to the boundaries of the configured vault root or the directory of the current file. Attempts to use directory traversal to read arbitrary system files will be rejected.
@@ -42,6 +46,7 @@ When specifying a custom browser executable path via the `CHROME_PATH` environme
 
 1. **PDF page request filtering:**
    The PDF page blocks HTTP and HTTPS resource requests through `page.route('**/*')`. Only `data:`, `blob:`, and validated sandboxed `file:` URIs are served to Chromium.
+   The separate Mermaid rendering page also blocks external requests and loads its bundled script and fonts locally.
 
 2. **Node.js Pre-Fetch URL Guard:**
    Remote images are pre-fetched directly in Node.js before HTML is rendered:

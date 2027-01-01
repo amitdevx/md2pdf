@@ -24,11 +24,13 @@ Verify your environment, dependencies, and browser setup by running:
 md2pdf doctor
 ```
 
-If Chromium is not present on your system, install it using Playwright:
+If Chromium is not present on your system, run the guided setup to install the browser matching md2pdf’s Playwright version:
 
 ```bash
-npx playwright install chromium
+md2pdf init
 ```
+
+For a local npm installation in an automated environment, use `npx playwright-core install chromium` (add `--with-deps` on Linux if system libraries are missing).
 
 ## CLI Usage
 

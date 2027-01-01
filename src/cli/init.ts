@@ -65,7 +65,7 @@ export default new Command('init')
             if (!hasSudo && !isRoot) {
               console.log('  ' + pc.red('✖') + ' ' + 'System libraries are missing, but sudo is not available.');
               console.error(pc.red('\nRun this command manually as root to install them:'));
-              console.error(pc.cyan(`  npx playwright install-deps chromium`));
+              console.error(pc.cyan(`  npx playwright-core install-deps chromium`));
               process.exit(EXIT.ENVIRONMENT_ERROR);
             }
 
@@ -82,7 +82,7 @@ export default new Command('init')
             } catch {
               console.log('  ' + pc.red('✖') + ' ' + 'Failed to install system libraries automatically.');
               console.error(pc.red('\nRun this command manually as root to install them:'));
-              console.error(pc.cyan(`  npx playwright install-deps chromium`));
+              console.error(pc.cyan(`  npx playwright-core install-deps chromium`));
               process.exit(EXIT.ENVIRONMENT_ERROR);
             }
           } else {

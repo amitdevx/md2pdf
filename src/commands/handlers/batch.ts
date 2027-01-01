@@ -189,11 +189,10 @@ export async function handleBatch(
       rec.hasMermaid = rawContent.includes('```mermaid');
       rec.rawContent = rawContent;
 
-      const matter = (await import('gray-matter')).default;
+      const { parseFrontmatter } = await import('../../parser/frontmatter.js');
       let parsed: { data: Record<string, unknown>; content: string } | undefined;
       try {
-        const blockEngine = () => { throw new Error('JavaScript/CoffeeScript frontmatter engines are disabled.'); };
-        parsed = matter(rawContent, { engines: { js: blockEngine, javascript: blockEngine, coffee: blockEngine, coffeescript: blockEngine, cson: blockEngine } }) as unknown as { data: Record<string, unknown>; content: string };
+        parsed = parseFrontmatter(rawContent);
         if (parsed?.data?.publish === false) {
           rec.isSkipped = true;
           rec.skipReason = 'publish: false';
@@ -248,7 +247,7 @@ export async function handleBatch(
     let daemonAlive = false;
     if (!process.env.MD2PDF_DAEMON && !batchOptions.plugins?.length) {
       const { isDaemonAlive } = await import('../../daemon/client.js');
-      daemonAlive = await isDaemonAlive();
+      daemonAlive = await isDaemonAlive(true);
     }
 
     if (queue.length > 0 && !daemonAlive) {

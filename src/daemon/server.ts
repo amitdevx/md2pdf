@@ -86,6 +86,12 @@ export function startDaemon() {
       return;
     }
 
+    if (req.method === 'GET' && req.url === '/status/authenticated') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'alive' }));
+      return;
+    }
+
     if (req.method === 'POST' && req.url === '/convert') {
       // 4. Require JSON content-type
       const ct = req.headers['content-type'] || '';
