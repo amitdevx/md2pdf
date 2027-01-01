@@ -9,6 +9,8 @@ Use a dedicated workspace when processing untrusted documents. Keep other users 
 
 Automatic daemon reuse requires a token from the current md2pdf runtime directory and an authenticated health check. After upgrading md2pdf, restart any running daemon to use the upgraded renderer.
 
+Markdown YAML frontmatter uses the direct js-yaml dependency (4.3.3 or newer). When upgrading an existing npm project to v1.1.1, run `npm audit` to check its lockfile. If the older nested gray-matter js-yaml advisory remains, `npm audit fix` refreshes the dependency to a patched compatible version.
+
 **Base64 Image Injection:**
 To reduce Chromium exposure and avoid event-loop stalls, supported Markdown images and remote HTTP/HTTPS images are pre-fetched and converted to Base64 data URIs within the Node.js context before being passed to Chromium. Chromium is restricted from making outbound network requests via page routing rules.
 

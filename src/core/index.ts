@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { resolveObsidianEmbeds } from '../plugins/obsidian/embeds.js';
 import { fetchSafeRemoteImage } from '../security/url-guard.js';
 
-import matter from 'gray-matter';
+import { parseFrontmatter } from '../parser/frontmatter.js';
 import { injectMetadata } from '../pdf/metadata.js';
 import { PluginRegistry } from '../plugins/registry.js';
 import type { RenderContext } from '../types/context.js';
@@ -210,22 +210,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertResult> {
       frontmatter = options.__preparsed.data;
       markdown = options.__preparsed.content;
     } else {
-      // Block every executable engine alias that gray-matter supports.
-      // gray-matter resolves engine names case-insensitively and supports
-      // several aliases for JavaScript (js, javascript) and CoffeeScript.
-      // Overriding only 'js' still leaves 'javascript', 'coffee', etc. reachable.
-      const blockExecutableEngine = () => {
-        throw new Error('JavaScript/CoffeeScript frontmatter engines are disabled. Use YAML frontmatter instead.');
-      };
-      const parsed = matter(rawMarkdown, {
-        engines: {
-          js:           blockExecutableEngine,
-          javascript:   blockExecutableEngine,
-          coffee:       blockExecutableEngine,
-          coffeescript: blockExecutableEngine,
-          cson:         blockExecutableEngine,
-        },
-      });
+      const parsed = parseFrontmatter(rawMarkdown);
       frontmatter = parsed.data;
       markdown = parsed.content;
     }

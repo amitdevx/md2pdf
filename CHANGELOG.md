@@ -1,15 +1,16 @@
 ## [1.1.1] - 2027-01-01
 
 ### Security
-- Updated js-yaml to 4.3.3 and gray-matter's nested js-yaml to 3.15.3 to address [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j).
+- Raised the direct js-yaml dependency to 4.3.3 and updated the repository lockfile's nested gray-matter dependency to 3.15.3 to address [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j). Single-file, batch, daemon, and API conversions now use the direct patched YAML parser for frontmatter. Existing npm consumers with older lockfiles should run `npm audit` after upgrading and use `npm audit fix` if the nested advisory remains.
 - Updated the development glob-matching dependency tree to address resource consumption advisories.
 - Updated the bundled Mermaid browser asset to 11.17.2, including upstream security fixes, and included its license.
 - Blocked external asset requests during Mermaid rendering, including in single-file conversions.
 - Required an authenticated daemon health check before forwarding conversions, so other runtime directories and older daemon processes use local conversion.
-- Made the pre-publish gate fail when npm security or version checks cannot be verified.
+- Made the pre-publish gate fail when npm security or version checks cannot be verified, and reject generated PDFs accidentally included by npm's README file matching.
 
 ### Changed
 - Updated Playwright Core to 1.66.1 and its matching Chromium revision, KaTeX to 0.19.8, Shiki to 4.8.3, and compatible parser and development dependencies.
+- Mermaid 11.17.2 adjusts node padding, diagram spacing, and some chart layouts. Review existing diagram-heavy documents after upgrading.
 - Updated the installation, API, Mermaid, security, and contribution documentation to match the current release.
 
 ### Fixed

@@ -83,20 +83,11 @@ export async function handleSingle(
     const rawContent = cachedRawContent;
     if (rawContent !== null) {
       const { Md2PdfError: EarlyError, Md2PdfErrorCode: EarlyCode } = await import('../../errors/index.js');
-      const matter = (await import('gray-matter')).default;
+      const { parseFrontmatter } = await import('../../parser/frontmatter.js');
       let parsed: { data: Record<string, unknown>; content: string } | undefined;
       let earlyError: Md2PdfError | null = null;
       try {
-        const blockEngine = () => { throw new Error('JavaScript/CoffeeScript frontmatter engines are disabled. Use YAML frontmatter instead.'); };
-        parsed = matter(rawContent, {
-          engines: {
-            js:           blockEngine,
-            javascript:   blockEngine,
-            coffee:       blockEngine,
-            coffeescript: blockEngine,
-            cson:         blockEngine,
-          }
-        }) as unknown as { data: Record<string, unknown>; content: string };
+        parsed = parseFrontmatter(rawContent);
       } catch (yamlErr: unknown) {
         const yErr = yamlErr as Error;
         earlyError = new EarlyError(
